@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Minh Đức · Phim lẻ hay</title>
+  <meta name="description" content="Minh Đức — xem phim lẻ thuyết minh, vietsub từ các kênh YouTube chính thức. Nhớ chỗ đang xem, dùng được trên điện thoại và máy tính.">
+  <meta name="theme-color" content="#0A0B10">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/app-icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#app">Bỏ qua đến nội dung</a>
+
+  <header class="topbar">
+    <div class="wrap topbar__row">
+      <a class="brand" href="#/" aria-label="Minh Đức — Trang chủ">
+        <svg width="38" height="38" viewBox="0 0 120 120" aria-hidden="true"><path d="M12 96V26l26 38 26-38v70h8a35 35 0 0 0 0-70h-8" fill="none" stroke="var(--blue)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M54 61h26" stroke="var(--orange)" stroke-width="11" stroke-linecap="round"/></svg>
+        <span>Minh Đức</span>
+      </a>
+      <form class="search" id="searchForm" role="search">
+        <label class="sr" for="q">Tìm kiếm</label>
+        <input id="q" name="q" type="search" placeholder="Tìm phim lẻ, kênh, thể loại…" autocomplete="off">
+        <button class="search__btn" aria-label="Tìm" data-icon="search"></button>
+      </form>
+      <nav class="util" aria-label="Tiện ích">
+        <a href="#/lich-su" data-icon-label="history">Lịch sử</a>
+        <a href="#/theo-doi" data-icon-label="follow">Theo dõi</a>
+        <a href="#/cai-dat" data-icon-label="settings">Cài đặt</a>
+      </nav>
+    </div>
+    <nav class="menu" aria-label="Chính">
+      <div class="wrap menu__row">
+        <a href="#/">Trang chủ</a>
+        <a href="#/the-loai">Thể loại</a>
+        <a href="#/kenh">Kênh</a>
+        <a href="#/ngon-ngu/thuyet-minh">Thuyết minh</a>
+        <a href="#/ngon-ngu/vietsub">Vietsub</a>
+        <a href="#/ngon-ngu/long-tieng">Lồng tiếng</a>
+        <a href="#/top">Top 10</a>
+        <a href="#/quan-ly">Quản lý phim</a>
+      </div>
+    </nav>
+  </header>
+
+  <div id="app" class="wrap app" tabindex="-1"></div>
+
+  <footer class="footer">
+    <div class="wrap footer__row">
+      <span><strong>Minh Đức</strong> · Phim lẻ nhúng từ các kênh YouTube chính thức. Bản quyền video thuộc về kênh đăng tải.</span>
+      <span>© <span id="year"></span> MINH ĐỨC</span>
+    </div>
+  </footer>
+
+  <nav class="tabbar" aria-label="Điều hướng">
+    <a href="#/" data-icon-label="home">Trang chủ</a>
+    <a href="#/kenh" data-icon-label="channel">Kênh</a>
+    <a href="#/the-loai" data-icon-label="grid">Danh mục</a>
+    <a href="#/lich-su" data-icon-label="history">Lịch sử</a>
+    <a href="#/cai-dat" data-icon-label="settings">Cài đặt</a>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/movies.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

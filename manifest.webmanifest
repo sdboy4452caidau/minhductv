@@ -1,0 +1,13 @@
+{
+  "name": "Minh Đức · Phim lẻ hay",
+  "short_name": "Minh Đức",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0A0B10",
+  "theme_color": "#0A0B10",
+  "lang": "vi",
+  "icons": [
+    { "src": "assets/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -30,7 +30,7 @@ Cần một mã API YouTube miễn phí (mỗi ngày được 10.000 đơn vị;
 4. Trong repo GitHub: **Settings → Secrets and variables → Actions → New repository secret**. Tên: `YT_API_KEY`, giá trị: mã vừa chép.
 5. Vào tab **Actions → Cập nhật phim → Run workflow** để chạy lần đầu. Sau đó máy tự chạy lúc 5 giờ sáng mỗi ngày.
 
-Danh sách kênh nằm trong `data/sources.json`. Kênh nào chưa biết địa chỉ `@` thì dùng `find` (tên để tìm). Kênh tìm được lưu ở `data/channel-ids.json`, nếu tìm nhầm kênh thì sửa `id` trong file đó. Phim tự động có `"auto": true`; muốn giữ tên hoặc thể loại đã sửa tay, thêm `"titleLocked": true` hoặc `"catsLocked": true`.
+Danh sách kênh nằm trong `js/channels.js`, dùng chung cho trang web và công cụ tự lấy phim. Kênh nào chưa biết địa chỉ `@` thì dùng `find` (tên để tìm). Kênh tìm được lưu ở `data/channel-ids.json`, nếu tìm nhầm kênh thì sửa `id` trong file đó. Phim tự động có `"auto": true`; muốn giữ tên hoặc thể loại đã sửa tay, thêm `"titleLocked": true` hoặc `"catsLocked": true`.
 
 ## Thêm phim bằng tay
 
@@ -45,7 +45,15 @@ Có thể sửa trực tiếp `js/movies.js`, mỗi phim một dòng:
   cats: ["hanh-dong", "chien-tranh"], lang: "thuyet-minh", score: 4.5, added: "2026-12-04" },
 ```
 
-Kênh, thể loại và ngôn ngữ nằm trong `js/data.js`.
+## Thêm hoặc xóa kênh
+
+Vào **Quản lý phim**, kéo xuống mục **Kênh**:
+- **Thêm kênh:** nhập tên kênh, dán link kênh (`youtube.com/@tenkenh` hoặc `youtube.com/channel/UC…`), chọn ngôn ngữ và thể loại thường gặp → **Thêm kênh**. Không có link thì công cụ sẽ tìm kênh theo tên.
+- **Xóa kênh:** bấm nút thùng rác. Phim của kênh đó ẩn khỏi trang; lần chạy tự động sau sẽ bỏ hẳn phim tự động của kênh. Kênh xóa nhầm thì bấm **↺** để khôi phục.
+
+Thay đổi có hiệu lực ngay trên máy đang dùng. Để mọi người cùng thấy, bấm **Tải file channels.js** rồi thay file `js/channels.js` trong repo (trên GitHub: mở file → biểu tượng ✎ → dán nội dung, hoặc **Add file → Upload files**).
+
+Thể loại và ngôn ngữ nằm trong `js/data.js`.
 
 ## Đồng bộ giữa các máy (tùy chọn)
 

@@ -16,6 +16,14 @@ const MAX_AUTO = 800;
 if (!KEY) { console.error('Thiếu YT_API_KEY'); process.exit(1); }
 
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/sources.json'), 'utf8'));
+// Danh sách kênh dùng chung với trang web (js/channels.js)
+{
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/channels.js'), 'utf8'), ctx);
+  cfg.sources = (ctx.window.MD_CHANNELS || [])
+    .filter((c) => c.handle || c.channelId || c.find)
+    .map((c) => ({ ...c, channel: c.id }));
+}
 const idsFile = path.join(ROOT, 'data/channel-ids.json');
 const channelIds = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : {};
 let quota = 0;
@@ -72,10 +80,13 @@ function cleanTitle(raw) {
 }
 
 async function resolveChannel(src) {
-  const key = src.handle || src.find;
+  const key = src.channelId || src.handle || src.find;
   if (channelIds[key]) return channelIds[key];
   let id = null, title = '';
-  if (src.handle) {
+  if (src.channelId) {
+    const d = await yt('channels', { part: 'id,snippet', id: src.channelId });
+    id = d.items?.[0]?.id; title = d.items?.[0]?.snippet?.title;
+  } else if (src.handle) {
     const d = await yt('channels', { part: 'id,snippet', forHandle: src.handle });
     id = d.items?.[0]?.id; title = d.items?.[0]?.snippet?.title;
   } else {
@@ -112,7 +123,10 @@ const playable = (v) => v && v.status?.privacyStatus === 'public' && v.status?.e
 async function main() {
   const existing = loadMovies();
   const manual = existing.filter((m) => !m.auto);
-  const oldAuto = new Map(existing.filter((m) => m.auto).map((m) => [m.id, m]));
+  const live = new Set(cfg.sources.map((x) => x.channel));
+  const oldAuto = new Map(existing.filter((m) => m.auto && live.has(m.channel)).map((m) => [m.id, m]));
+  const removed = existing.filter((m) => m.auto && !live.has(m.channel)).length;
+  if (removed) console.log(`Bỏ ${removed} phim của kênh đã xóa khỏi danh sách`);
   const manualIds = new Set(manual.map((m) => m.id));
   const fresh = new Map();
 

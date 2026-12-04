@@ -17,13 +17,11 @@ if (!KEY) { console.error('Thiếu YT_API_KEY'); process.exit(1); }
 
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/sources.json'), 'utf8'));
 // Danh sách kênh dùng chung với trang web (js/channels.js)
-{
-  const ctx = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/channels.js'), 'utf8'), ctx);
-  cfg.sources = (ctx.window.MD_CHANNELS || [])
-    .filter((c) => c.handle || c.channelId || c.find)
-    .map((c) => ({ ...c, channel: c.id }));
-}
+const CH_FILE = path.join(ROOT, 'js/channels.js');
+const chCode = fs.readFileSync(CH_FILE, 'utf8');
+const allChannels = (() => { const ctx = { window: {} }; vm.runInNewContext(chCode, ctx); return ctx.window.MD_CHANNELS || []; })();
+// Kênh đang bật và có cách tìm (mã kênh, @địa chỉ hoặc tên); kênh tắt thì bỏ qua, không tốn đơn vị
+cfg.sources = allChannels.filter((c) => c.enabled !== false && (c.handle || c.channelId || c.find)).map((c) => Object.assign(c, { channel: c.id }));
 const idsFile = path.join(ROOT, 'data/channel-ids.json');
 const channelIds = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : {};
 let quota = 0;
@@ -80,31 +78,37 @@ function cleanTitle(raw) {
 }
 
 async function resolveChannel(src) {
-  const key = src.channelId || src.handle || src.find;
-  if (channelIds[key]) return channelIds[key];
+  if (src.channelId) return { id: src.channelId };
+  const key = src.handle || src.find;
+  if (channelIds[key]) { src.channelId = channelIds[key].id; return channelIds[key]; }
   let id = null, title = '';
-  if (src.channelId) {
-    const d = await yt('channels', { part: 'id,snippet', id: src.channelId });
-    id = d.items?.[0]?.id; title = d.items?.[0]?.snippet?.title;
-  } else if (src.handle) {
+  if (src.handle) {
     const d = await yt('channels', { part: 'id,snippet', forHandle: src.handle });
     id = d.items?.[0]?.id; title = d.items?.[0]?.snippet?.title;
   } else {
     const d = await yt('search', { part: 'snippet', type: 'channel', q: src.find, maxResults: 1, regionCode: 'VN' }, 100);
     id = d.items?.[0]?.snippet?.channelId; title = d.items?.[0]?.snippet?.title;
   }
-  if (id) { channelIds[key] = { id, title }; console.log(`Kênh ${key} → ${title} (${id})`); }
+  if (id) { channelIds[key] = { id, title }; src.channelId = id; console.log(`Kênh ${key} → ${title} (${id})`); }
   return channelIds[key] || null;
 }
 
-async function uploadsOf(channelId, max) {
-  const d = await yt('channels', { part: 'contentDetails', id: channelId });
-  const pl = d.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+// Thông tin kênh (ảnh, danh sách tải lên) — gom 50 kênh một lần, 1 đơn vị
+const chInfo = new Map();
+async function loadChannelInfo(ids) {
+  for (let i = 0; i < ids.length; i += 50) {
+    const d = await yt('channels', { part: 'snippet,contentDetails', id: ids.slice(i, i + 50).join(','), maxResults: 50 });
+    (d.items || []).forEach((it) => chInfo.set(it.id, it));
+  }
+}
+async function uploadsOf(src, max) {
+  const info = chInfo.get(src.channelId);
+  const pl = info?.contentDetails?.relatedPlaylists?.uploads;
   if (!pl) return [];
   const ids = []; let page;
   while (ids.length < max) {
     const r = await yt('playlistItems', { part: 'contentDetails', playlistId: pl, maxResults: 50, ...(page ? { pageToken: page } : {}) });
-    (r.items || []).forEach((it) => ids.push(it.contentDetails.videoId));
+    (r.items || []).forEach((it) => { ids.push(it.contentDetails.videoId); const at = (it.contentDetails.videoPublishedAt || '').slice(0, 10); if (at && (!src.lastVideo || at > src.lastVideo)) src.lastVideo = at; });
     page = r.nextPageToken; if (!page) break;
   }
   return ids.slice(0, max);
@@ -123,18 +127,26 @@ const playable = (v) => v && v.status?.privacyStatus === 'public' && v.status?.e
 async function main() {
   const existing = loadMovies();
   const manual = existing.filter((m) => !m.auto);
-  const live = new Set(cfg.sources.map((x) => x.channel));
+  const live = new Set(allChannels.map((x) => x.id));
   const oldAuto = new Map(existing.filter((m) => m.auto && live.has(m.channel)).map((m) => [m.id, m]));
   const removed = existing.filter((m) => m.auto && !live.has(m.channel)).length;
   if (removed) console.log(`Bỏ ${removed} phim của kênh đã xóa khỏi danh sách`);
   const manualIds = new Set(manual.map((m) => m.id));
   const fresh = new Map();
 
+  for (const src of cfg.sources) { try { await resolveChannel(src); } catch (e) { console.warn(`Không tìm được kênh ${src.id}: ${e.message}`); } }
+  await loadChannelInfo(cfg.sources.filter((x) => x.channelId).map((x) => x.channelId));
+  const today = new Date().toISOString().slice(0, 10);
   for (const src of cfg.sources) {
     try {
-      const ch = await resolveChannel(src);
-      if (!ch) { console.warn(`Không tìm thấy kênh: ${src.handle || src.find}`); continue; }
-      const ids = (await uploadsOf(ch.id, src.maxPerChannel || cfg.maxPerChannel || 100)).filter((id) => !manualIds.has(id));
+      if (!src.channelId) { console.warn(`Không tìm thấy kênh: ${src.handle || src.find}`); continue; }
+      const cinfo = chInfo.get(src.channelId);
+      src.checkedAt = today;
+      if (!cinfo) { src.missing = true; console.warn(`Kênh không còn trên YouTube: ${src.name}`); continue; }
+      delete src.missing;
+      const th = cinfo.snippet?.thumbnails; src.avatar = (th?.medium || th?.default)?.url || src.avatar;
+      if (cinfo.snippet?.customUrl && !src.handle) src.handle = cinfo.snippet.customUrl.startsWith('@') ? cinfo.snippet.customUrl : '@' + cinfo.snippet.customUrl;
+      const ids = (await uploadsOf(src, src.maxPerChannel || cfg.maxPerChannel || 100)).filter((id) => !manualIds.has(id));
       const info = await details(ids);
       const minS = (src.minMinutes ?? cfg.minMinutes ?? 60) * 60, maxS = (src.maxMinutes ?? 1e6) * 60;
       let n = 0;
@@ -180,6 +192,10 @@ async function main() {
   const body = all.map((m) => '  ' + JSON.stringify(m)).join(',\n');
   fs.writeFileSync(path.join(ROOT, 'js/movies.js'), `${header}window.MD_MOVIES = [\n${body}\n];\n`);
   fs.writeFileSync(idsFile, JSON.stringify(channelIds, null, 2) + '\n');
+  // Ghi lại js/channels.js: thêm mã kênh, ảnh kênh, ngày phim mới nhất (giữ nguyên thứ tự và phần chú thích)
+  const chHeader = chCode.split('window.MD_CHANNELS')[0];
+  const chOut = allChannels.map((c) => { const o = { ...c }; delete o.channel; return '  ' + JSON.stringify(o); }).join(',\n');
+  fs.writeFileSync(CH_FILE, `${chHeader}window.MD_CHANNELS = [\n${chOut}\n];\n`);
   console.log(`Xong: ${manual.length} phim thêm tay + ${auto.length} phim tự động. Quota dùng ≈ ${quota} đơn vị.`);
 }
 

@@ -45,13 +45,22 @@ Có thể sửa trực tiếp `js/movies.js`, mỗi phim một dòng:
   cats: ["hanh-dong", "chien-tranh"], lang: "thuyet-minh", score: 4.5, added: "2026-12-04" },
 ```
 
-## Thêm hoặc xóa kênh
+## Quản trị kênh
 
-Vào **Quản lý phim**, kéo xuống mục **Kênh**:
-- **Thêm kênh:** nhập tên kênh, dán link kênh (`youtube.com/@tenkenh` hoặc `youtube.com/channel/UC…`), chọn ngôn ngữ và thể loại thường gặp → **Thêm kênh**. Không có link thì công cụ sẽ tìm kênh theo tên.
-- **Xóa kênh:** bấm nút thùng rác. Phim của kênh đó ẩn khỏi trang; lần chạy tự động sau sẽ bỏ hẳn phim tự động của kênh. Kênh xóa nhầm thì bấm **↺** để khôi phục.
+Vào **Quản lý → Kênh** (`#/quan-ly`):
+- **Thống kê:** số kênh đang hiện, số kênh theo loại (Phim lẻ, Review, Quốc tế), số kênh đã có mã.
+- **Tự lấy mã kênh và ảnh:** công cụ tự lấy phim điền mã kênh, ảnh kênh và ngày ra phim mới nhất mỗi sáng. Bấm **Lấy mã ngay** để chạy liền (cần kết nối GitHub).
+- **Kênh “ngủ đông”:** kênh 60 ngày không ra phim mới hoặc không còn trên YouTube, có nút tắt hàng loạt.
+- **Xếp hạng kênh 30 ngày:** theo phút xem trên máy này (và các máy đã đồng bộ); danh sách kênh **không ai xem** để tắt bớt.
+- **Danh sách kênh:** lọc theo loại, tìm kiếm, công tắc bật/tắt, nút **Sửa**, mũi tên ↑↓ đổi thứ tự (thứ tự ở đây là thứ tự trên trang), **Lịch sử** thay đổi có hoàn tác.
+- **Thêm / sửa kênh:** dán @tên hoặc link kênh, tên hiển thị, mã kênh (nút **Tự lấy mã**), loại, hiện/ẩn, ảnh kênh (tải ảnh lên hoặc dùng ảnh YouTube), ghi chú, xem trước.
 
-Thay đổi có hiệu lực ngay trên máy đang dùng. Để mọi người cùng thấy, bấm **Tải file channels.js** rồi thay file `js/channels.js` trong repo (trên GitHub: mở file → biểu tượng ✎ → dán nội dung, hoặc **Add file → Upload files**).
+Thay đổi có hiệu lực ngay trên máy đang dùng. Để lưu cho mọi người:
+- **Cách 1 (khuyên dùng):** ở mục **Kết nối** cuối trang, dán mã GitHub loại *fine-grained* (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate; chọn *Only select repositories* → `minhductv`; quyền **Contents: Read and write** và **Actions: Read and write**). Sau đó bấm **Lưu lên GitHub**.
+- **Cách 2:** bấm **Tải file channels.js** rồi thay file `js/channels.js` trong repo.
+
+Mã GitHub và mã API YouTube chỉ lưu trên trình duyệt của máy đó. Không nhập trên máy dùng chung.
+Mã API YouTube cho trình duyệt là tùy chọn (dùng cho **Tự lấy mã**, **Cập nhật ảnh**). Nên tạo mã riêng, giới hạn *HTTP referrers* là `sdboy4452caidau.github.io/*`.
 
 Thể loại và ngôn ngữ nằm trong `js/data.js`.
 

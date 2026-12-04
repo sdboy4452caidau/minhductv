@@ -2,6 +2,12 @@
 window.MD = {
   channels: window.MD_CHANNELS || [],
 
+  groups: [
+    { id: 'phim-le', name: 'Phim lẻ' },
+    { id: 'review', name: 'Review' },
+    { id: 'quoc-te', name: 'Quốc tế' }
+  ],
+
   categories: [
     { id: 'hanh-dong', name: 'Hành động', color: '#7A2318' },
     { id: 'dac-nhiem', name: 'Đặc nhiệm', color: '#23324A' },

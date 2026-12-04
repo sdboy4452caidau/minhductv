@@ -29,6 +29,6 @@ jobs:
           if git diff --quiet; then echo "Không có phim mới"; exit 0; fi
           git config user.name "minhduc-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add js/movies.js data/channel-ids.json
+          git add js/movies.js js/channels.js data/channel-ids.json
           git commit -m "Cập nhật phim $(date -u +%Y-%m-%d)"
           git push

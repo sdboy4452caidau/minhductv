@@ -182,10 +182,32 @@
   const MD = window.MD || { channels: [], categories: [], languages: [] };
   // Kênh: danh sách gốc (js/channels.js) + kênh thêm trên máy này − kênh đã xóa
   const BASE_CHANNELS = (MD.channels || []).slice();
+  const AUTO_FIELDS = ['channelId', 'avatar', 'lastVideo', 'checkedAt', 'missing'];
+  // Bản nháp của trang quản trị (ch_draft) — chưa lưu lên GitHub thì chỉ có trên máy này.
+  // Các trường do công cụ tự lấy phim ghi (mã kênh, ảnh, ngày phim mới nhất) luôn lấy bản mới hơn.
+  // Lấy các trường tự động từ bản mới hơn (theo checkedAt), trừ khi hai bản trỏ tới hai kênh khác nhau
+  function mergeAuto(c, b) {
+    if (!b || !((b.checkedAt || '') > (c.checkedAt || ''))) return false;
+    if (c.channelId && b.channelId && c.channelId !== b.channelId) return false;
+    AUTO_FIELDS.forEach((k) => { if (b[k] === undefined) delete c[k]; else c[k] = b[k]; });
+    return true;
+  }
+  function channelList() {
+    let d = store.get('ch_draft', null);
+    if (!d) {
+      const custom = store.get('ch_custom', []), hidden = store.get('ch_hidden', []);
+      if (!custom.length && !hidden.length) return BASE_CHANNELS.map((c) => Object.assign({}, c));
+      d = BASE_CHANNELS.concat(custom).map((c) => Object.assign({}, c, hidden.includes(c.id) ? { enabled: false } : {}));
+    }
+    return d.map((c) => {
+      const b = BASE_CHANNELS.find((x) => x.id === c.id); if (!b) return c;
+      if (mergeAuto(c, b) && b.handle && !c.handle) c.handle = b.handle;
+      return c;
+    });
+  }
   function refreshChannels() {
-    const hidden = store.get('ch_hidden', []); const map = new Map();
-    BASE_CHANNELS.concat(store.get('ch_custom', [])).forEach((c) => { if (c && c.id && !hidden.includes(c.id)) map.set(c.id, c); });
-    MD.channels = Array.from(map.values());
+    MD.allChannels = channelList();
+    MD.channels = MD.allChannels.filter((c) => c.enabled !== false);
   }
   refreshChannels();
   const chanExists = (id) => MD.channels.some((c) => c.id === id);
@@ -236,7 +258,9 @@
   }
   const grid = (list) => `<div class="grid">${list.map(card).join('')}</div>`;
   const secHead = (title, right = '', tag = 'h2', ic = '') => `<div class="sec__head"><${tag}>${ic}${esc(title)}</${tag}>${right}</div>`;
-  const avatar = (c, cls = '') => `<span class="avatar ${cls}" style="background:${esc(c.color)}">${esc(c.short)}</span>`;
+  const avatar = (c, cls = '') => (c.avatarCustom || c.avatar)
+    ? `<span class="avatar ${cls}" style="background:${esc(c.color || '#4A4F63')}">${esc(c.short || '?')}<img src="${esc(c.avatarCustom || c.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`
+    : `<span class="avatar ${cls}" style="background:${esc(c.color || '#4A4F63')}">${esc(c.short || '?')}</span>`;
 
   function emptyBox(title, text, actions = '') {
     return `<div class="empty">${icon('play', 40)}<h2 style="margin:0">${esc(title)}</h2><p>${text}</p>${actions}</div>`;
@@ -482,10 +506,10 @@
     if (so) so.onclick = async () => { await sync.signOut(); toast('Đã đăng xuất'); viewSettings(); };
     if (sn) sn.onclick = () => sync.pull();
     $('#clearAll').onclick = () => { if (confirm('Xóa toàn bộ lịch sử xem?')) { deleteHistory(Object.keys(getHistory())); toast('Đã xóa lịch sử'); } };
-    $('#backup').onclick = () => download('minhduc-sao-luu.json', JSON.stringify({ app: 'minhduc', v: 1, history: rawHistory(), follow: listMap('follow'), later: listMap('later'), ch_custom: store.get('ch_custom', []), ch_hidden: store.get('ch_hidden', []), settings, custom: getCustom(), durations: getDurations() }, null, 2), 'application/json');
+    $('#backup').onclick = () => download('minhduc-sao-luu.json', JSON.stringify({ app: 'minhduc', v: 1, history: rawHistory(), follow: listMap('follow'), later: listMap('later'), ch_draft: store.get('ch_draft', null), ch_log: store.get('ch_log', []), settings, custom: getCustom(), durations: getDurations() }, null, 2), 'application/json');
     $('#restore').onchange = (ev) => readJson(ev.target.files[0], (d) => {
       if (!d || d.app !== 'minhduc') return toast('File không đúng định dạng sao lưu Minh Đức');
-      ['history', 'follow', 'later', 'custom', 'durations', 'ch_custom', 'ch_hidden'].forEach((k) => d[k] && store.set(k, d[k]));
+      ['history', 'follow', 'later', 'custom', 'durations', 'ch_custom', 'ch_hidden', 'ch_draft', 'ch_log'].forEach((k) => d[k] && store.set(k, d[k]));
       refreshChannels();
       if (d.settings) { settings = Object.assign({}, DEFAULT_SETTINGS, d.settings); saveSettings(); }
       toast('Đã khôi phục dữ liệu'); viewSettings();
@@ -522,9 +546,13 @@
     return hit ? hit.id : '';
   }
 
+  function manageTabs(tab) {
+    return `<div class="chips" role="tablist" style="margin-bottom:18px"><a class="chip ${tab === 'kenh' ? 'on' : ''}" role="tab" aria-selected="${tab === 'kenh'}" href="#/quan-ly">${icon('channel', 16)} Kênh</a><a class="chip ${tab === 'phim' ? 'on' : ''}" role="tab" aria-selected="${tab === 'phim'}" href="#/quan-ly?tab=phim">${icon('play', 16)} Phim</a></div>`;
+  }
   function viewManage() {
     const custom = getCustom();
     app.innerHTML = `<div class="sec">
+      ${manageTabs('phim')}
       ${secHead('Quản lý phim', '', 'h1', icon('grid', 22))}
       <p class="lead">Dán link phim lẻ full từ YouTube. Phim thêm ở đây hiện ngay trên máy này. Để mọi người cùng thấy, bấm <strong>Tải file movies.js</strong> rồi thay file <code>js/movies.js</code> trong repo GitHub.</p>
       <form class="form" id="addForm">
@@ -541,7 +569,6 @@
       </form>
       ${secHead(`Phim tự thêm trên máy này (${custom.length})`, `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exportJs">Tải file movies.js</button><label class="btn">Nhập phim từ JSON<input type="file" id="importJson" accept="application/json" class="sr"></label></span>`, 'h2')}
       ${custom.length ? `<div class="hist">${custom.slice().reverse().map((m) => `<div class="hist__item"><a class="hist__thumb" href="#/xem/${m.id}"><img src="${esc(thumb(m, 'mqdefault'))}" alt="" loading="lazy"></a><div class="hist__body"><span class="hist__t">${esc(m.title)}</span><span class="hist__m">${esc(chan(m.channel).name)} · ${esc(lang(m.lang).name)} · ${esc(m.id)}</span></div><button class="icon-btn" data-rm="${m.id}" aria-label="Xóa phim">${icon('trash', 18)}</button></div>`).join('')}</div>` : '<p class="lead">Chưa có phim tự thêm.</p>'}
-      ${channelAdmin()}
     </div>`;
 
     const f = $('#addForm'); const msg = $('#addMsg');
@@ -569,7 +596,6 @@
       const list = getCustom().filter((x) => x.id !== id); list.push(m); store.set('custom', list);
       toast(`Đã thêm “${m.title}”`); viewManage();
     };
-    bindChannelAdmin();
     $$('[data-rm]').forEach((b) => b.onclick = () => { store.set('custom', getCustom().filter((x) => x.id !== b.dataset.rm)); viewManage(); });
     $('#exportJs').onclick = () => {
       const merged = allMovies().map(({ dur, custom, ...m }) => JSON.parse(JSON.stringify(m)));
@@ -582,80 +608,6 @@
       const map = new Map(getCustom().map((m) => [m.id, m])); ok.forEach((m) => map.set(m.id, m));
       store.set('custom', Array.from(map.values())); toast(`Đã nhập ${ok.length} phim`); viewManage();
     });
-  }
-
-  /* ---------- Quản lý kênh ---------- */
-  function parseChannelInput(v) {
-    v = String(v || '').trim(); let m;
-    if ((m = v.match(/youtube\.com\/(@[\w.\-]+)/i)) || (m = v.match(/^(@[\w.\-]+)$/))) return { handle: m[1], url: 'https://www.youtube.com/' + m[1] };
-    if ((m = v.match(/channel\/(UC[\w-]{22})/)) || (m = v.match(/^(UC[\w-]{22})$/))) return { channelId: m[1], url: 'https://www.youtube.com/channel/' + m[1] };
-    return {};
-  }
-  function slugify(name) {
-    const base = norm(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'kenh';
-    let id = base, i = 2; while (BASE_CHANNELS.concat(store.get('ch_custom', [])).some((c) => c.id === id)) id = `${base}-${i++}`;
-    return id;
-  }
-  function initials(name) {
-    const w = String(name).replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/);
-    return ((w[0] || '?')[0] + (w[1] ? w[1][0] : (w[0] || '?')[1] || '')).toUpperCase();
-  }
-  function channelAdmin() {
-    const movies = allMovies();
-    const hidden = store.get('ch_hidden', []).map((id) => BASE_CHANNELS.find((c) => c.id === id)).filter(Boolean);
-    const src = (c) => c.handle || (c.channelId ? 'Mã ' + c.channelId : c.find ? `Tìm theo tên “${c.find}”` : 'Không tự lấy phim');
-    return `<section class="sec" id="kenh-admin">
-      ${secHead(`Kênh (${MD.channels.length})`, '<button class="btn" id="exportCh">Tải file channels.js</button>', 'h2', icon('channel', 20))}
-      <div class="hist">${MD.channels.map((c) => `<div class="hist__item">${avatar(c)}<div class="hist__body"><a class="hist__t" href="#/kenh/${c.id}">${esc(c.name)}</a><span class="hist__m">${esc(src(c))} · ${movies.filter((m) => m.channel === c.id).length} phim${c.lang ? ' · ' + esc(lang(c.lang).name) : ''}</span></div><button class="icon-btn" data-rmch="${esc(c.id)}" aria-label="Xóa kênh ${esc(c.name)}">${icon('trash', 18)}</button></div>`).join('')}</div>
-      ${hidden.length ? `<div class="chips" style="align-items:center"><span class="lead" style="font-size:13px">Kênh đã xóa:</span>${hidden.map((c) => `<button class="chip" data-restore="${esc(c.id)}">↺ ${esc(c.name)}</button>`).join('')}</div>` : ''}
-      <form class="form" id="chForm">
-        <label class="field"><span>Tên kênh</span><input class="input" name="name" required placeholder="VD: Youku Movie Vietnam"></label>
-        <label class="field"><span>Link kênh hoặc @địa chỉ</span><input class="input" name="link" placeholder="https://www.youtube.com/@tenkenh"></label>
-        <label class="field"><span>Ngôn ngữ thường dùng</span><select name="lang">${MD.languages.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select></label>
-        <label class="field"><span>Màu ảnh đại diện</span><input class="input" name="color" type="color" value="#5B8CFF" style="padding:4px"></label>
-        <label class="field full"><span>Giới thiệu ngắn</span><input class="input" name="about" placeholder="VD: Phim lẻ hành động, viễn tưởng. Vietsub."></label>
-        <div class="field full"><span>Thể loại thường gặp</span><div class="checks">${MD.categories.map((c) => `<label><input type="checkbox" name="chcats" value="${c.id}">${esc(c.name)}</label>`).join('')}</div></div>
-        <label class="field full" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="official" style="width:20px;height:20px;accent-color:var(--blue)"><span>Kênh chính hãng</span></label>
-        <div class="full"><button class="btn btn--primary" type="submit">Thêm kênh</button></div>
-      </form>
-      <p class="lead" style="font-size:13px">Kênh thêm hoặc xóa ở đây có hiệu lực ngay trên máy này. Để mọi người cùng thấy và để công cụ tự lấy phim dùng kênh mới, bấm “Tải file channels.js” rồi thay file <code>js/channels.js</code> trong repo. Không có link kênh thì công cụ sẽ tìm kênh theo tên.</p>
-    </section>`;
-  }
-  function bindChannelAdmin() {
-    const f = $('#chForm'); if (!f) return;
-    f.onsubmit = (e) => {
-      e.preventDefault();
-      const name = f.name.value.trim(); if (!name) return;
-      const p = parseChannelInput(f.link.value);
-      if (f.link.value.trim() && !p.url) { toast('Link kênh chưa đúng. Dùng dạng youtube.com/@tenkenh hoặc youtube.com/channel/UC…'); return; }
-      const c = {
-        id: slugify(name), name, short: initials(name), color: f.color.value,
-        url: p.url || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name),
-        about: f.about.value.trim(), official: f.official.checked,
-        ...(p.handle ? { handle: p.handle } : p.channelId ? { channelId: p.channelId } : { find: name }),
-        lang: f.lang.value, cats: $$('input[name="chcats"]:checked', f).map((x) => x.value)
-      };
-      store.set('ch_custom', store.get('ch_custom', []).concat(c));
-      refreshChannels(); toast(`Đã thêm kênh ${name}`); viewManage();
-      setTimeout(() => { const k = $('#kenh-admin'); if (k) k.scrollIntoView(); }, 50);
-    };
-    $$('[data-rmch]').forEach((b) => b.onclick = () => {
-      const id = b.dataset.rmch; const c = chan(id);
-      if (!confirm(`Xóa kênh “${c.name}”? Phim của kênh này sẽ ẩn khỏi trang.`)) return;
-      const custom = store.get('ch_custom', []);
-      if (custom.some((x) => x.id === id) && !BASE_CHANNELS.some((x) => x.id === id)) store.set('ch_custom', custom.filter((x) => x.id !== id));
-      else store.set('ch_hidden', store.get('ch_hidden', []).concat(id));
-      refreshChannels(); toast(`Đã xóa kênh ${c.name}`); viewManage();
-      setTimeout(() => { const k = $('#kenh-admin'); if (k) k.scrollIntoView(); }, 50);
-    });
-    $$('[data-restore]').forEach((b) => b.onclick = () => {
-      store.set('ch_hidden', store.get('ch_hidden', []).filter((x) => x !== b.dataset.restore));
-      refreshChannels(); toast('Đã khôi phục kênh'); viewManage();
-    });
-    $('#exportCh').onclick = () => {
-      const head = '/* Danh sách kênh của Minh Đức — xuất từ trang Quản lý ngày ' + new Date().toLocaleDateString('vi-VN') + '.\n * Dùng cho trang web và cho công cụ tự lấy phim. Xem giải thích các trường trong README. */\n';
-      download('channels.js', head + 'window.MD_CHANNELS = [\n' + MD.channels.map((c) => '  ' + JSON.stringify(c)).join(',\n') + '\n];\n', 'text/javascript');
-    };
   }
 
   /* ---------- Trang xem phim + YouTube IFrame API ---------- */
@@ -807,7 +759,10 @@
     else if (a === 'theo-doi') viewFollow();
     else if (a === 'xem-sau') viewLater();
     else if (a === 'cai-dat') viewSettings();
-    else if (a === 'quan-ly') viewManage();
+    else if (a === 'quan-ly') {
+      if (q.get('tab') === 'phim' || !window.MDAdmin) viewManage();
+      else { app.innerHTML = manageTabs('kenh') + '<div id="adminRoot"></div>'; window.MDAdmin.render($('#adminRoot'), q); }
+    }
     else app.innerHTML = emptyBox('Không tìm thấy trang', 'Trang bạn tìm không có.', '<a class="btn btn--primary" href="#/">Về trang chủ</a>');
 
     // đánh dấu mục đang mở
@@ -821,6 +776,10 @@
     decorateIcons(app);
     window.scrollTo(0, 0);
   }
+
+  /* ================= Dùng chung với trang quản trị (js/admin.js) ================= */
+  window.MDApp = { mergeAuto, $, $$, esc, norm, icon, toast, store, MD, BASE_CHANNELS, refreshChannels, allMovies, rawHistory, lang, avatar, download, readJson, route, CFG,
+    rerender: () => route() };
 
   /* ================= Khởi động ================= */
   document.body.classList.toggle('large', !!settings.large);

@@ -59,6 +59,9 @@
     trend: ['M3 18l6-6 4 4 6-7', 'M18.5 9a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
     refresh: ['M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4', 'M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
     trash: ['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', 'M11 11h2v6h-2z'],
+    share: ['M12 15V5M8 9l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6', 'M10.5 16.5h3v3h-3z'],
+    flag: ['M5 21V4h11l-2 4 2 4H5', 'M8 6.5h3v3H8z'],
+    later: ['M12 3a9 9 0 1 0 9 9M12 7v5l3 2', 'M17 2.5h2v3h3v2h-3v3h-2v-3h-3v-2h3z'],
     external: ['M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', 'M19 3h2v2h-2z']
   };
   function icon(name, size = 20, color = 'currentColor') {
@@ -78,30 +81,102 @@
   }
 
   /* ================= Lưu trữ trong trình duyệt ================= */
+  const SYNCED = ['history', 'follow', 'later', 'settings'];
   const store = {
     get(key, fallback) {
       try { const v = localStorage.getItem('md_' + key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
     },
-    set(key, val) {
+    set(key, val, fromSync) {
       try { localStorage.setItem('md_' + key, JSON.stringify(val)); } catch (e) { /* bộ nhớ đầy hoặc bị chặn */ }
+      if (!fromSync && SYNCED.includes(key)) sync.schedule();
     }
   };
-  const DEFAULT_SETTINGS = { resume: true, autoplay: true, lang: 'all', hideShort: false, large: false, quality: 'default' };
+  const CFG = window.MD_CONFIG || {};
+  const DEFAULT_SETTINGS = { resume: true, autoplay: true, lang: 'all', hideShort: false, large: false };
   let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
-  const saveSettings = () => { store.set('settings', settings); document.body.classList.toggle('large', !!settings.large); };
-  const getHistory = () => store.get('history', {});
+  const saveSettings = () => { settings._at = Date.now(); store.set('settings', settings); document.body.classList.toggle('large', !!settings.large); };
+
+  // Lịch sử: { id: {t, d, at, done} }; mục đã xóa giữ dấu {del:1, at} để đồng bộ giữa các máy
+  const rawHistory = () => store.get('history', {});
+  const getHistory = () => { const h = rawHistory(); const out = {}; for (const k in h) if (!h[k].del) out[k] = h[k]; return out; };
+  function deleteHistory(ids) {
+    const h = rawHistory(); const now = Date.now();
+    ids.forEach((id) => { h[id] = { del: 1, at: now }; });
+    store.set('history', h);
+  }
+  // Danh sách bật/tắt (theo dõi, xem sau): { id: thời điểm } — số dương là đang bật, số âm là đã tắt
+  const listMap = (key) => { const v = store.get(key, {}); return Array.isArray(v) ? Object.fromEntries(v.map((id) => [id, 1])) : v; };
+  const listIds = (key) => { const m = listMap(key); return Object.keys(m).filter((k) => m[k] > 0).sort((a, b) => m[b] - m[a]); };
+  const inList = (key, id) => listMap(key)[id] > 0;
+  function toggleList(key, id) { const m = listMap(key); const on = !(m[id] > 0); m[id] = on ? Date.now() : -Date.now(); store.set(key, m); return on; }
+  const getFollows = () => listIds('follow');
   const getDurations = () => store.get('durations', {});
-  const getFollows = () => store.get('follow', []);
   const getCustom = () => store.get('custom', []);
+  const getBroken = () => store.get('broken', {});
 
   function saveProgress(id, t, d, done) {
-    const h = getHistory();
-    h[id] = { t: Math.floor(t || 0), d: Math.floor(d || (h[id] && h[id].d) || 0), at: Date.now(), done: !!done };
+    const h = rawHistory();
+    const prev = h[id] && !h[id].del ? h[id] : {};
+    h[id] = { t: Math.floor(t || 0), d: Math.floor(d || prev.d || 0), at: Date.now(), done: !!done };
     const ids = Object.keys(h).sort((a, b) => h[b].at - h[a].at);
-    ids.slice(300).forEach((k) => delete h[k]);
+    ids.slice(400).forEach((k) => delete h[k]);
     store.set('history', h);
     if (d) { const ds = getDurations(); if (ds[id] !== Math.floor(d)) { ds[id] = Math.floor(d); store.set('durations', ds); } }
   }
+
+  /* ================= Đồng bộ giữa các máy (Firebase, tùy chọn) =================
+   * Bật bằng cách điền cấu hình Firebase vào js/config.js. */
+  const sync = {
+    user: null, db: null, timer: null, ready: false,
+    enabled: () => !!(CFG.firebase && CFG.firebase.apiKey),
+    schedule() { if (!sync.user) return; clearTimeout(sync.timer); sync.timer = setTimeout(sync.push, 3000); },
+    async load() {
+      if (sync.ready || !sync.enabled()) return sync.ready;
+      const v = '10.12.2'; const base = `https://www.gstatic.com/firebasejs/${v}/`;
+      for (const f of ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']) {
+        await new Promise((res, rej) => { const s = document.createElement('script'); s.src = base + f; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+      }
+      firebase.initializeApp(CFG.firebase);
+      sync.db = firebase.firestore();
+      firebase.auth().onAuthStateChanged(async (u) => {
+        sync.user = u || null;
+        if (u) await sync.pull();
+        if (location.hash.startsWith('#/cai-dat')) route();
+      });
+      try { await firebase.auth().getRedirectResult(); } catch (e) { /* bỏ qua */ }
+      sync.ready = true; return true;
+    },
+    async signIn() {
+      await sync.load();
+      const p = new firebase.auth.GoogleAuthProvider();
+      try { await firebase.auth().signInWithPopup(p); } catch (e) { await firebase.auth().signInWithRedirect(p); }
+    },
+    async signOut() { if (sync.ready) await firebase.auth().signOut(); },
+    doc: () => sync.db.collection('users').doc(sync.user.uid),
+    local: () => ({ history: rawHistory(), follow: listMap('follow'), later: listMap('later'), settings: store.get('settings', {}) }),
+    merge(a, b) {
+      const byAt = (x = {}, y = {}) => { const o = Object.assign({}, x); for (const k in y) { const A = o[k], B = y[k]; const ta = A && (A.at ?? Math.abs(A)), tb = B && (B.at ?? Math.abs(B)); if (A === undefined || tb > ta) o[k] = B; } return o; };
+      return {
+        history: byAt(a.history, b.history), follow: byAt(a.follow, b.follow), later: byAt(a.later, b.later),
+        settings: ((b.settings || {})._at || 0) > ((a.settings || {})._at || 0) ? b.settings : a.settings
+      };
+    },
+    // Lấy bản trên mạng, gộp với bản trên máy (mục nào mới hơn thì giữ), rồi ghi lại cả hai nơi
+    async pull(quiet) {
+      if (!sync.user) return;
+      try {
+        const snap = await sync.doc().get();
+        const m = sync.merge(sync.local(), snap.exists ? snap.data() : {});
+        ['history', 'follow', 'later', 'settings'].forEach((k) => m[k] && store.set(k, m[k], true));
+        settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
+        document.body.classList.toggle('large', !!settings.large);
+        await sync.doc().set(Object.assign(m, { updatedAt: Date.now() }));
+        sync.last = Date.now();
+        if (!quiet) toast('Đã đồng bộ lịch sử');
+      } catch (e) { if (!quiet) toast('Không đồng bộ được, sẽ thử lại sau'); }
+    },
+    push: () => sync.pull(true)
+  };
 
   /* ================= Dữ liệu ================= */
   const MD = window.MD || { channels: [], categories: [], languages: [] };
@@ -124,7 +199,13 @@
     });
   }
   const byNewest = (a, b) => String(b.added || '').localeCompare(String(a.added || ''));
-  const byScore = (a, b) => (b.score || 0) - (a.score || 0) || byNewest(a, b);
+  const byScore = (a, b) => (b.score || 0) - (a.score || 0) || (b.views || 0) - (a.views || 0) || byNewest(a, b);
+  function fmtViews(n) {
+    if (!n) return '';
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' Tr lượt xem';
+    if (n >= 1e3) return Math.round(n / 1e3) + 'N lượt xem';
+    return n + ' lượt xem';
+  }
   const thumb = (m, size = 'hqdefault') => m.poster || `https://i.ytimg.com/vi/${m.id}/${size}.jpg`;
 
   /* ================= Mẫu giao diện ================= */
@@ -134,14 +215,14 @@
     const pct = h && h.d && !h.done ? Math.min(100, Math.round((h.t / h.d) * 100)) : 0;
     return `<a class="card" href="#/xem/${m.id}">
       <div class="card__poster">
-        <img src="${esc(thumb(m))}" alt="" loading="lazy">
+        ${m.poster ? `<img src="${esc(m.poster)}" alt="" loading="lazy">` : `<img class="card__blur" src="${esc(thumb(m, 'mqdefault'))}" alt="" loading="lazy"><img class="card__fit" src="${esc(thumb(m))}" alt="" loading="lazy">`}
         ${l.name ? `<span class="badge badge--${l.badge}">${esc(l.name)}</span>` : ''}
         ${m.score ? `<span class="score">★ ${Number(m.score).toFixed(1)}</span>` : ''}
         <span class="card__shade"><span class="hd">HD</span><span>${esc(fmtDur(m.dur))}</span></span>
         ${pct ? `<span class="card__progress"><span style="width:${pct}%"></span></span>` : ''}
       </div>
       <span class="card__title">${esc(m.title)}</span>
-      <span class="card__meta">${esc(chan(m.channel).name)}</span>
+      <span class="card__meta">${esc(chan(m.channel).name)}${m.views ? ' · ' + fmtViews(m.views) : ''}</span>
     </a>`;
   }
   const grid = (list) => `<div class="grid">${list.map(card).join('')}</div>`;
@@ -253,16 +334,14 @@
   }
 
   function followBtn(id) {
-    const on = getFollows().includes(id);
+    const on = inList('follow', id);
     return `<button class="btn ${on ? '' : 'btn--primary'}" data-follow="${esc(id)}" aria-pressed="${on}">${icon('follow', 18, on ? 'currentColor' : 'var(--ink)')}${on ? 'Đang theo dõi' : 'Theo dõi kênh'}</button>`;
   }
   function bindFollow(root = app) {
     $$('[data-follow]', root).forEach((b) => {
       b.onclick = () => {
-        const id = b.dataset.follow; let f = getFollows();
-        f = f.includes(id) ? f.filter((x) => x !== id) : f.concat(id);
-        store.set('follow', f);
-        toast(f.includes(id) ? `Đã theo dõi ${chan(id).name}` : `Đã bỏ theo dõi ${chan(id).name}`);
+        const id = b.dataset.follow; const on = toggleList('follow', id);
+        toast(on ? `Đã theo dõi ${chan(id).name}` : `Đã bỏ theo dõi ${chan(id).name}`);
         b.outerHTML = followBtn(id); bindFollow(root);
       };
     });
@@ -329,12 +408,19 @@
     const nWatching = Object.keys(h).filter((k) => !h[k].done).length;
     app.innerHTML = `<div class="sec" style="max-width:900px">
       ${secHead('Lịch sử xem', ids.length || nWatching ? '<button class="btn btn--danger" id="clearHist" style="min-height:36px">Xóa lịch sử</button>' : '', 'h1', icon('history', 22))}
-      <div class="chips" role="tablist"><a class="chip ${tab === 'watching' ? 'on' : ''}" role="tab" aria-selected="${tab === 'watching'}" href="#/lich-su">Đang xem (${nWatching})</a><a class="chip ${tab === 'done' ? 'on' : ''}" role="tab" aria-selected="${tab === 'done'}" href="#/lich-su?tab=xong">Đã xem xong</a></div>
+      <div class="chips" role="tablist"><a class="chip ${tab === 'watching' ? 'on' : ''}" role="tab" aria-selected="${tab === 'watching'}" href="#/lich-su">Đang xem (${nWatching})</a><a class="chip ${tab === 'done' ? 'on' : ''}" role="tab" aria-selected="${tab === 'done'}" href="#/lich-su?tab=xong">Đã xem xong</a><a class="chip" href="#/xem-sau">Xem sau (${listIds('later').length})</a></div>
       ${ids.length ? `<div class="hist">${ids.map(item).join('')}</div>` : emptyBox('Chưa có gì ở đây', tab === 'done' ? 'Phim xem hết sẽ nằm ở đây.' : 'Phim bạn đang xem dở sẽ hiện ở đây. Mở lại là phát tiếp đúng chỗ đã dừng.', '<a class="btn btn--primary" href="#/">Về trang chủ</a>')}
       <p class="lead" style="font-size:13px">Lịch sử chỉ lưu trên trình duyệt của máy này.</p></div>`;
-    $$('[data-del]').forEach((b) => b.onclick = () => { const hh = getHistory(); delete hh[b.dataset.del]; store.set('history', hh); viewHistory(q); });
+    $$('[data-del]').forEach((b) => b.onclick = () => { deleteHistory([b.dataset.del]); viewHistory(q); });
     const c = $('#clearHist');
-    if (c) c.onclick = () => { if (confirm('Xóa toàn bộ lịch sử xem trên máy này?')) { store.set('history', {}); viewHistory(q); toast('Đã xóa lịch sử'); } };
+    if (c) c.onclick = () => { if (confirm('Xóa toàn bộ lịch sử xem?')) { deleteHistory(Object.keys(getHistory())); viewHistory(q); toast('Đã xóa lịch sử'); } };
+  }
+
+  function viewLater() {
+    const ids = listIds('later'); const movies = allMovies();
+    const list = ids.map((id) => movies.find((m) => m.id === id) || { id, title: 'Video YouTube', channel: '' });
+    app.innerHTML = `<div class="sec">${secHead('Xem sau', `<span class="link">${list.length} phim</span>`, 'h1', icon('later', 22))}
+      ${list.length ? grid(list) : emptyBox('Danh sách Xem sau đang trống', 'Trong trang xem phim, bấm “Xem sau” để lưu phim muốn xem lúc khác.', '<a class="btn btn--primary" href="#/">Tìm phim</a>')}</div>`;
   }
 
   function viewFollow() {
@@ -364,6 +450,13 @@
       <section class="group"><h2>Giao diện</h2><div class="rows">
         ${sw('large', 'Chế độ chữ to', 'Chữ và nút lớn hơn, dễ đọc cho người lớn tuổi')}
       </div></section>
+      <section class="group"><h2>Đồng bộ giữa các máy</h2><div class="rows">
+        ${sync.enabled()
+          ? (sync.user
+            ? `<div class="row"><span class="row__label">Đã đăng nhập: ${esc(sync.user.displayName || sync.user.email || '')}<span class="row__hint">Lịch sử, Xem sau, kênh theo dõi và cài đặt tự đồng bộ giữa điện thoại và máy tính</span></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="syncNow">Đồng bộ ngay</button><button class="btn btn--ghost" id="signOut">Đăng xuất</button></span></div>`
+            : `<div class="row"><span class="row__label">Đăng nhập để đồng bộ<span class="row__hint">Dùng tài khoản Google. Xem dở trên điện thoại, mở máy tính xem tiếp đúng chỗ.</span></span><button class="btn btn--primary" id="signIn">Đăng nhập Google</button></div>`)
+          : '<div class="row"><span class="row__label">Chưa bật<span class="row__hint">Chủ trang cần điền cấu hình Firebase vào js/config.js (xem README).</span></span></div>'}
+      </div></section>
       <section class="group"><h2>Dữ liệu trên máy này</h2><div class="rows">
         <div class="row"><span class="row__label">Sao lưu<span class="row__hint">Lịch sử, kênh theo dõi, cài đặt và phim tự thêm</span></span>
           <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="backup">Tải bản sao lưu</button><label class="btn">Khôi phục<input type="file" accept="application/json" id="restore" class="sr"></label></span></div>
@@ -375,11 +468,15 @@
       settings[el.dataset.set] = el.type === 'checkbox' ? el.checked : el.value;
       saveSettings(); toast('Đã lưu cài đặt');
     });
-    $('#clearAll').onclick = () => { if (confirm('Xóa toàn bộ lịch sử xem trên máy này?')) { store.set('history', {}); toast('Đã xóa lịch sử'); } };
-    $('#backup').onclick = () => download('minhduc-sao-luu.json', JSON.stringify({ app: 'minhduc', v: 1, history: getHistory(), follow: getFollows(), settings, custom: getCustom(), durations: getDurations() }, null, 2), 'application/json');
+    const si = $('#signIn'), so = $('#signOut'), sn = $('#syncNow');
+    if (si) si.onclick = () => sync.signIn().catch(() => toast('Đăng nhập không thành công'));
+    if (so) so.onclick = async () => { await sync.signOut(); toast('Đã đăng xuất'); viewSettings(); };
+    if (sn) sn.onclick = () => sync.pull();
+    $('#clearAll').onclick = () => { if (confirm('Xóa toàn bộ lịch sử xem?')) { deleteHistory(Object.keys(getHistory())); toast('Đã xóa lịch sử'); } };
+    $('#backup').onclick = () => download('minhduc-sao-luu.json', JSON.stringify({ app: 'minhduc', v: 1, history: rawHistory(), follow: listMap('follow'), later: listMap('later'), settings, custom: getCustom(), durations: getDurations() }, null, 2), 'application/json');
     $('#restore').onchange = (ev) => readJson(ev.target.files[0], (d) => {
       if (!d || d.app !== 'minhduc') return toast('File không đúng định dạng sao lưu Minh Đức');
-      ['history', 'follow', 'custom', 'durations'].forEach((k) => d[k] && store.set(k, d[k]));
+      ['history', 'follow', 'later', 'custom', 'durations'].forEach((k) => d[k] && store.set(k, d[k]));
       if (d.settings) { settings = Object.assign({}, DEFAULT_SETTINGS, d.settings); saveSettings(); }
       toast('Đã khôi phục dữ liệu'); viewSettings();
     });
@@ -426,6 +523,7 @@
         <label class="field"><span>Tên gốc / năm</span><input class="input" name="original" placeholder="VD: The Last Mission (2024)"></label>
         <label class="field"><span>Kênh</span><select name="channel" required><option value="">Chọn kênh…</option>${MD.channels.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Ngôn ngữ</span><select name="lang">${MD.languages.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Ảnh poster dọc (link, không bắt buộc)</span><input class="input" name="poster" type="url" placeholder="https://…/poster.jpg"></label>
         <label class="field"><span>Điểm (0–5)</span><input class="input" name="score" type="number" min="0" max="5" step="0.1" placeholder="4.5"></label>
         <div class="field full"><span>Thể loại</span><div class="checks">${MD.categories.map((c) => `<label><input type="checkbox" name="cats" value="${c.id}">${esc(c.name)}</label>`).join('')}</div></div>
         <label class="field full"><span>Mô tả</span><textarea name="desc" rows="3" placeholder="Tóm tắt ngắn, diễn viên…"></textarea></label>
@@ -454,7 +552,7 @@
       const m = {
         id, title: f.title.value.trim(), original: f.original.value.trim() || undefined, channel: f.channel.value,
         cats: $$('input[name="cats"]:checked', f).map((x) => x.value), lang: f.lang.value,
-        score: f.score.value ? Number(f.score.value) : undefined, desc: f.desc.value.trim() || undefined,
+        score: f.score.value ? Number(f.score.value) : undefined, poster: f.poster.value.trim() || undefined, desc: f.desc.value.trim() || undefined,
         added: new Date().toISOString().slice(0, 10)
       };
       const list = getCustom().filter((x) => x.id !== id); list.push(m); store.set('custom', list);
@@ -497,8 +595,23 @@
   }
   function nextMovie(m) {
     const h = getHistory();
-    const list = visibleMovies().filter((x) => x.id !== m.id && !(h[x.id] && h[x.id].done));
+    const bad = getBroken();
+    const list = visibleMovies().filter((x) => x.id !== m.id && !bad[x.id] && !x.broken && !(h[x.id] && h[x.id].done));
     return list.find((x) => x.channel === m.channel) || list.find((x) => (x.cats || []).some((c) => (m.cats || []).includes(c))) || list[0];
+  }
+
+  function movieUrl(id) { return location.origin + location.pathname + '#/xem/' + id; }
+  function reportUrl(m, reason = '') {
+    const repo = CFG.reportRepo || 'sdboy4452caidau/minhductv';
+    const title = `Phim lỗi: ${m.title} (${m.id})`;
+    const body = `Phim: ${m.title}\nMã video: ${m.id}\nLink: https://www.youtube.com/watch?v=${m.id}\nKênh: ${chan(m.channel).name}\n\nLỗi gặp phải: ${reason || '(mô tả: không phát được / sai tên / sai thể loại / video bị gỡ…)'}\n`;
+    return `https://github.com/${repo}/issues/new?labels=phim-loi&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  }
+  async function shareMovie(m) {
+    const url = movieUrl(m.id); const text = `Xem phim “${m.title}” trên Minh Đức`;
+    if (navigator.share) { try { await navigator.share({ title: m.title, text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); toast('Đã chép link phim, dán vào Zalo hoặc Messenger để gửi'); }
+    catch (e) { prompt('Chép link phim:', url); }
   }
 
   function viewWatch(id) {
@@ -524,6 +637,11 @@
           <div class="meta-row">${l.name ? `<span class="badge badge--${l.badge}">${esc(l.name)}</span>` : ''}<span class="hd">HD</span>${m.score ? `<span style="color:var(--blue);font-weight:700">★ ${Number(m.score).toFixed(1)}</span>` : ''}<span style="color:var(--muted)" id="metaDur">${m.dur ? '· ' + fmtDur(m.dur) : ''}${(m.cats || []).length ? ' · ' + (m.cats || []).map((k) => (cat(k) || {}).name).filter(Boolean).join(', ') : ''}${m.original ? ' · ' + esc(m.original) : ''}</span></div>
         </div>
         ${m.channel ? `<div class="ch-box">${avatar(c)}<a href="#/kenh/${c.id}" style="flex:1 1 200px;display:flex;flex-direction:column"><strong>${esc(c.name)}</strong><span style="font-size:13px;color:var(--muted)">${esc(c.about)}</span></a>${followBtn(c.id)}<a class="btn" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${icon('external', 18)}Mở trên YouTube</a></div>` : `<div class="ch-box"><a class="btn" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${icon('external', 18)}Mở trên YouTube</a></div>`}
+        <div class="actions">
+          <button class="btn" id="laterBtn" aria-pressed="${inList('later', id)}">${icon('later', 18)}<span>${inList('later', id) ? 'Đã lưu xem sau' : 'Xem sau'}</span></button>
+          <button class="btn" id="shareBtn">${icon('share', 18)}Chia sẻ</button>
+          <a class="btn btn--ghost" href="${esc(reportUrl(m))}" target="_blank" rel="noopener" id="reportBtn">${icon('flag', 18)}Báo phim lỗi</a>
+        </div>
         ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ''}
       </div>
       <aside class="layout__side">
@@ -531,6 +649,12 @@
         ${trendingPanel(visibleMovies())}
       </aside></div>`;
     bindFollow();
+    $('#laterBtn').onclick = (e) => {
+      const on = toggleList('later', id); const b = e.currentTarget;
+      b.setAttribute('aria-pressed', on); b.querySelector('span').textContent = on ? 'Đã lưu xem sau' : 'Xem sau';
+      toast(on ? 'Đã thêm vào Xem sau' : 'Đã bỏ khỏi Xem sau');
+    };
+    $('#shareBtn').onclick = () => shareMovie(m);
 
     loadYT().then(() => {
       if (!$('#ytp')) return; // đã rời trang
@@ -558,8 +682,9 @@
             }
           },
           onError: () => {
+            const bad = getBroken(); bad[id] = Date.now(); store.set('broken', bad);
             const p = $('.player');
-            if (p) p.insertAdjacentHTML('beforeend', `<div class="empty" style="position:absolute;inset:0;border-radius:0;justify-content:center"><h2 style="margin:0">Video không phát được ở đây</h2><p>Kênh có thể đã tắt nhúng hoặc gỡ video.</p><a class="btn btn--primary" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Xem trên YouTube</a></div>`);
+            if (p) p.insertAdjacentHTML('beforeend', `<div class="empty" style="position:absolute;inset:0;border-radius:0;justify-content:center"><h2 style="margin:0">Video không phát được ở đây</h2><p>Kênh có thể đã tắt nhúng hoặc gỡ video.</p><span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><a class="btn btn--primary" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Xem trên YouTube</a><a class="btn" href="${esc(reportUrl(m, 'Video không phát được khi nhúng'))}" target="_blank" rel="noopener">Báo phim lỗi</a></span></div>`);
           }
         }
       });
@@ -594,6 +719,7 @@
     else if (a === 'tim') viewSearch(q);
     else if (a === 'lich-su') viewHistory(q);
     else if (a === 'theo-doi') viewFollow();
+    else if (a === 'xem-sau') viewLater();
     else if (a === 'cai-dat') viewSettings();
     else if (a === 'quan-ly') viewManage();
     else app.innerHTML = emptyBox('Không tìm thấy trang', 'Trang bạn tìm không có.', '<a class="btn btn--primary" href="#/">Về trang chủ</a>');
@@ -621,8 +747,10 @@
     $('#q').blur();
   });
   window.addEventListener('hashchange', route);
+  if (sync.enabled()) sync.load().catch(() => { /* không tải được Firebase */ });
   window.addEventListener('pagehide', stopPlayer);
   document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sync.user && Date.now() - (sync.last || 0) > 60000) sync.pull(true);
     if (document.visibilityState === 'hidden' && player && player.__id) {
       try { const t = player.getCurrentTime(), d = player.getDuration(); if (t > 5) saveProgress(player.__id, t, d, false); } catch (e) { /* bỏ qua */ }
     }

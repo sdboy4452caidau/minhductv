@@ -1,0 +1,17 @@
+{
+  "_ghi_chu": "Nguồn phim tự động. Mỗi kênh dùng 'handle' (địa chỉ @ trên YouTube) nếu biết; nếu không, dùng 'find' (tên kênh để tìm). 'channel' là id kênh trong js/data.js. 'lang' và 'cats' là giá trị mặc định khi không đoán được từ tiêu đề. minMinutes/maxMinutes: chỉ lấy video có thời lượng trong khoảng này.",
+  "minMinutes": 60,
+  "maxPerChannel": 100,
+  "sources": [
+    { "channel": "mim2movies", "handle": "@mim2movies", "lang": "thuyet-minh", "cats": ["hanh-dong"] },
+    { "channel": "public-media", "find": "Public Media phim hành động", "lang": "thuyet-minh", "cats": ["hanh-dong"] },
+    { "channel": "kk-studio", "find": "KK STUDIO - Phim Lẻ Hay", "lang": "thuyet-minh", "cats": ["hanh-dong"] },
+    { "channel": "asia-movie", "find": "Phim Điện Ảnh Thuyết Minh Việt Nam ASIA MOVIE", "lang": "thuyet-minh", "cats": ["vien-tuong"] },
+    { "channel": "iqiyi", "handle": "@iQIYIMovieVietnam", "lang": "vietsub", "cats": ["hanh-dong"] },
+    { "channel": "youku", "find": "Youku Movie Vietnam", "lang": "vietsub", "cats": ["hanh-dong"] },
+    { "channel": "wetv", "find": "WeTV Vietnam phim lẻ", "lang": "vietsub", "cats": ["hanh-dong"] },
+    { "channel": "action-movie", "find": "ACTION MOVIE phim lẻ hành động thuyết minh", "lang": "thuyet-minh", "cats": ["hanh-dong"] },
+    { "channel": "quoc-te", "handle": "@V_Movies", "lang": "phu-de-en", "cats": ["hanh-dong"] },
+    { "channel": "review", "find": "Cuồng Phim Review", "lang": "thuyet-minh", "cats": ["review"], "minMinutes": 10, "maxMinutes": 45, "maxPerChannel": 40 }
+  ]
+}

@@ -11,12 +11,28 @@ Trang xem phim lẻ (thuyết minh, vietsub, lồng tiếng) nhúng từ các k�
 - **Xem phim**: khung YouTube nhúng, **tự phát tiếp đúng chỗ đang dừng**, nút "Xem từ đầu", tự chuyển phim kế tiếp.
 - **Lịch sử**: Đang xem / Đã xem xong, xóa từng phim hoặc xóa hết.
 - **Cài đặt**: nhớ vị trí đang xem, tự phát phim kế, lọc ngôn ngữ, ẩn video dưới 20 phút, **chế độ chữ to**, sao lưu / khôi phục.
+- **Tự lấy phim mới mỗi ngày** từ các kênh (YouTube Data API + GitHub Actions), tự đoán ngôn ngữ và thể loại, tự bỏ phim bị gỡ hoặc tắt nhúng.
+- **Xem sau**, **Chia sẻ** (Zalo, Messenger… trên điện thoại; chép link trên máy tính), **Báo phim lỗi** (tạo báo cáo trên GitHub).
+- **Đồng bộ** lịch sử, Xem sau, kênh theo dõi giữa điện thoại và máy tính bằng tài khoản Google (tùy chọn, cần Firebase).
+- Ảnh bìa: ảnh YouTube nằm gọn giữa nền mờ, không bị cắt; muốn đẹp hơn thì gắn ảnh poster dọc riêng.
 - **Quản lý phim**: dán link YouTube để thêm phim (tự lấy tên video), rồi xuất file `movies.js`.
 - Cài được lên màn hình điện thoại như một ứng dụng (PWA).
 
 Lịch sử, vị trí đang xem, kênh theo dõi và cài đặt được lưu trong trình duyệt của từng máy. Trang không cần máy chủ hay cơ sở dữ liệu.
 
-## Thêm phim
+## Tự lấy phim mới mỗi ngày (khuyên dùng)
+
+Cần một mã API YouTube miễn phí (mỗi ngày được 10.000 đơn vị; mỗi lần chạy dùng khoảng 30–100, lần đầu khoảng 700).
+
+1. Vào https://console.cloud.google.com/ → tạo dự án mới (vd. `minhduc`).
+2. Vào **APIs & Services → Library**, tìm **YouTube Data API v3** → **Enable**.
+3. Vào **APIs & Services → Credentials → Create credentials → API key**. Bấm **Edit API key**, mục *API restrictions* chọn **Restrict key → YouTube Data API v3** → Save. Chép mã.
+4. Trong repo GitHub: **Settings → Secrets and variables → Actions → New repository secret**. Tên: `YT_API_KEY`, giá trị: mã vừa chép.
+5. Vào tab **Actions → Cập nhật phim → Run workflow** để chạy lần đầu. Sau đó máy tự chạy lúc 5 giờ sáng mỗi ngày.
+
+Danh sách kênh nằm trong `data/sources.json`. Kênh nào chưa biết địa chỉ `@` thì dùng `find` (tên để tìm). Kênh tìm được lưu ở `data/channel-ids.json`, nếu tìm nhầm kênh thì sửa `id` trong file đó. Phim tự động có `"auto": true`; muốn giữ tên hoặc thể loại đã sửa tay, thêm `"titleLocked": true` hoặc `"catsLocked": true`.
+
+## Thêm phim bằng tay
 
 1. Mở trang, vào **Quản lý phim**.
 2. Dán link YouTube của phim lẻ full. Tên phim được tự điền; chọn kênh, ngôn ngữ, thể loại rồi bấm **Thêm phim**.
@@ -30,6 +46,29 @@ Có thể sửa trực tiếp `js/movies.js`, mỗi phim một dòng:
 ```
 
 Kênh, thể loại và ngôn ngữ nằm trong `js/data.js`.
+
+## Đồng bộ giữa các máy (tùy chọn)
+
+1. Vào https://console.firebase.google.com/ → **Add project** (tắt Google Analytics cũng được).
+2. **Build → Authentication → Get started → Google → Enable**. Trong **Settings → Authorized domains**, thêm `sdboy4452caidau.github.io`.
+3. **Build → Firestore Database → Create database** (chọn vùng `asia-southeast1`), rồi vào tab **Rules**, dán:
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{db}/documents {
+       match /users/{uid} {
+         allow read, write: if request.auth != null && request.auth.uid == uid;
+       }
+     }
+   }
+   ```
+4. **Project settings → Your apps → Web (</>)** → đăng ký app, chép đoạn `firebaseConfig` vào `firebase:` trong `js/config.js`.
+
+Sau đó trong **Cài đặt** của trang sẽ có nút **Đăng nhập Google**. Gói miễn phí của Firebase đủ cho vài nghìn người dùng mỗi ngày.
+
+## Báo phim lỗi
+
+Nút **Báo phim lỗi** mở trang tạo báo cáo (issue) trên GitHub, điền sẵn tên phim và mã video. Người báo cần có tài khoản GitHub. Ngoài ra, mỗi lần chạy, công cụ tự cập nhật cũng tự bỏ phim đã bị gỡ hoặc tắt nhúng.
 
 ## Chạy thử trên máy
 

@@ -22,7 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # Máy chạy của GitHub đã có sẵn Android SDK (biến ANDROID_HOME)
       # Khóa ký riêng của repo: lấy từ bộ nhớ đệm; lần đầu chưa có thì tạo mới
       - name: Lấy khóa ký
         id: key

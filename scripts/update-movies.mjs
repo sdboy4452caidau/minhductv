@@ -13,7 +13,8 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const KEY = process.env.YT_API_KEY;
 const API = 'https://www.googleapis.com/youtube/v3/';
 const MAX_AUTO = 800;
-if (!KEY) { console.error('Thiếu YT_API_KEY'); process.exit(1); }
+const CLEAN_ONLY = process.argv.includes('--clean'); // chỉ làm sạch tên phim, không gọi YouTube
+if (!KEY && !CLEAN_ONLY) { console.error('Thiếu YT_API_KEY'); process.exit(1); }
 
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/sources.json'), 'utf8'));
 // Danh sách kênh dùng chung với trang web (js/channels.js)
@@ -68,14 +69,23 @@ function guessCats(title, fallback) {
   const cats = Object.keys(CAT_WORDS).filter((k) => CAT_WORDS[k].test(t));
   return cats.length ? cats : fallback;
 }
+// Rút tên phim từ tiêu đề YouTube: tách theo | - – 【】, bỏ phần quảng cáo (Phim Hay, Thuyết Minh, Full…)
+const GENERIC = /(^|\s)(phim (le|hay|dien anh|chieu rap|hanh dong|vo thuat|kiem hiep|chuong|hong kong|trung quoc|my|bo|kinh di|vien tuong|co trang|moi)|full( hd| movie)?|free movies?|thuyet minh|vietsub|long tieng|phu de|chieu rap|sieu pham|kinh dien|hay nhat|hap dan|cuc dinh|cuc hay|ban dep|tron bo|youku|iqiyi|wetv|v movies|\btm\b|\bhd\b|\b4k\b|movie$|get the)/;
 function cleanTitle(raw) {
-  let t = String(raw || '');
-  t = t.replace(/[【\[(（][^】\])）]*[】\])）]/g, ' ');            // bỏ các cụm trong ngoặc
-  t = t.split(/\s[|│｜]\s|\s\|\s?|\s-\s(?=.*(phim|full|thuyết|vietsub|hd))/i)[0];
-  t = t.replace(/\b(phim lẻ|phim le|phim hành động|phim hay|full ?hd|full|thuyết minh|vietsub|lồng tiếng|trọn bộ|hd|4k|1080p|2024|2025|2026)\b/gi, ' ');
-  t = t.replace(/[#|:\-–,]+\s*$/g, '').replace(/^\s*[#|:\-–,]+/g, '').replace(/\s{2,}/g, ' ').trim();
-  return t.length >= 3 ? t : String(raw).trim();
+  let t = String(raw || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]+/gu, ' | ');
+  const brackets = []; t = t.replace(/[【\[]([^】\]]*)[】\]]/g, (m, x) => { brackets.push(x); return ' | '; });
+  t = t.replace(/\((full\s*)?(thuyết minh|vietsub|lồng tiếng|tm|hd|4k|full)[^)]*\)/gi, ' ');
+  const parts = t.split(/\s*[|｜]\s*|\s+[-–—]\s+/).map((p) => p
+    .replace(/^\s*(phim lẻ hay|phim lẻ|phim hay|phim điện ảnh( hành động)?( vietsub| thuyết minh)?)\s*[:：]\s*/i, '')
+    .replace(/[㐀-鿿豈-﫿].*$/u, '')            // bỏ tên tiếng Trung và phần sau
+    .replace(/\s+(19|20)\d\d$/, '')
+    .trim()).filter(Boolean);
+  const ok = (p) => p.length >= 2 && p.length <= 70 && !/[?!]$/.test(p) && !GENERIC.test(norm(p)) && !/^(t|tap|ep)\s?\d+$/i.test(norm(p));
+  const pick = parts.find(ok) || brackets.map((b) => b.trim()).find(ok) || parts[0] || String(raw).trim();
+  return pick.replace(/\s{2,}/g, ' ').replace(/^[#:\-–,\s]+|[#:\-–,\s]+$/g, '');
 }
+// Tập phim bộ, trailer, clip ngắn — không phải phim lẻ
+const isEpisode = (t) => /(^|[^a-z])(ep|tap)\s?\d+|noi bat|trailer|teaser|\bclip\b|hau truong|full \d+-\d+/.test(norm(t));
 
 async function resolveChannel(src) {
   if (src.channelId) return { id: src.channelId };
@@ -126,6 +136,14 @@ const playable = (v) => v && v.status?.privacyStatus === 'public' && v.status?.e
 
 async function main() {
   const existing = loadMovies();
+  if (CLEAN_ONLY) {
+    const out = existing.filter((m) => !(m.auto && (allChannels.find((c) => c.id === m.channel) || {}).group !== 'review' && isEpisode(m.ytTitle || m.title)))
+      .map((m) => (m.auto && !m.titleLocked ? { ...m, title: cleanTitle(m.ytTitle || m.title) } : m));
+    const header = fs.readFileSync(path.join(ROOT, 'js/movies.js'), 'utf8').split('window.MD_MOVIES')[0];
+    fs.writeFileSync(path.join(ROOT, 'js/movies.js'), `${header}window.MD_MOVIES = [\n${out.map((m) => '  ' + JSON.stringify(m)).join(',\n')}\n];\n`);
+    console.log(`Làm sạch xong: ${out.length} phim (bỏ ${existing.length - out.length} tập phim bộ/clip)`);
+    return;
+  }
   const manual = existing.filter((m) => !m.auto);
   const live = new Set(allChannels.map((x) => x.id));
   const oldAuto = new Map(existing.filter((m) => m.auto && live.has(m.channel)).map((m) => [m.id, m]));
@@ -144,6 +162,7 @@ async function main() {
       src.checkedAt = today;
       if (!cinfo) { src.missing = true; console.warn(`Kênh không còn trên YouTube: ${src.name}`); continue; }
       delete src.missing;
+      src.ytName = cinfo.snippet?.title || src.ytName;
       const th = cinfo.snippet?.thumbnails; src.avatar = (th?.medium || th?.default)?.url || src.avatar;
       if (cinfo.snippet?.customUrl && !src.handle) src.handle = cinfo.snippet.customUrl.startsWith('@') ? cinfo.snippet.customUrl : '@' + cinfo.snippet.customUrl;
       const ids = (await uploadsOf(src, src.maxPerChannel || cfg.maxPerChannel || 100)).filter((id) => !manualIds.has(id));
@@ -154,6 +173,7 @@ async function main() {
         const v = info.get(id); if (!playable(v)) continue;
         const dur = iso(v.contentDetails.duration); if (dur < minS || dur > maxS) continue;
         const t = v.snippet.title; const old = oldAuto.get(id) || {};
+        if (src.group !== 'review' && isEpisode(t)) continue;
         fresh.set(id, {
           id, title: old.titleLocked ? old.title : cleanTitle(t), ytTitle: t, channel: src.channel,
           cats: old.cats && old.catsLocked ? old.cats : guessCats(t, src.cats || []),
@@ -175,7 +195,8 @@ async function main() {
     let dropped = 0;
     for (const id of leftover) {
       const v = info.get(id);
-      if (playable(v)) fresh.set(id, { ...oldAuto.get(id), views: Number(v.statistics?.viewCount || 0) });
+      const o = oldAuto.get(id); const ch = allChannels.find((c) => c.id === o.channel) || {};
+      if (playable(v) && !(ch.group !== 'review' && isEpisode(o.ytTitle || o.title))) fresh.set(id, { ...o, title: o.titleLocked ? o.title : cleanTitle(o.ytTitle || o.title), views: Number(v.statistics?.viewCount || 0) });
       else dropped++;
     }
     if (dropped) console.log(`Bỏ ${dropped} phim đã bị gỡ hoặc tắt nhúng`);

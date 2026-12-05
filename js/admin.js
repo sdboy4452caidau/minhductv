@@ -224,7 +224,7 @@
       const i = all.findIndex((x) => x.id === c.id);
       return `<div class="chrow ${c.enabled === false ? 'is-off' : ''}">
         ${A.avatar(c)}
-        <span class="chrow__body"><strong>${esc(c.name)}</strong><span class="muted">${esc(c.handle || (c.channelId ? 'Có mã kênh' : c.find ? 'Tìm theo tên' : 'Chưa có link'))} · ${esc(groupName(c.group))} · ${moviesOf(c.id)} phim${c.lastVideo ? ' · mới nhất ' + fmtDate(c.lastVideo) : ''}${c.note ? ' · ' + esc(c.note) : ''}</span></span>
+        <span class="chrow__body"><strong>${esc(c.name)}</strong><span class="muted">${esc(c.handle || (c.channelId ? 'Có mã kênh' : c.find ? 'Tìm theo tên' : 'Chưa có link'))} · ${esc(groupName(c.group))} · ${moviesOf(c.id)} phim${c.lastVideo ? ' · mới nhất ' + fmtDate(c.lastVideo) : ''}${c.ytName && norm(c.ytName) !== norm(c.name) ? ' · YouTube: ' + esc(c.ytName) : ''}${c.note ? ' · ' + esc(c.note) : ''}</span></span>
         ${sw(c.id, c.enabled !== false, (c.enabled !== false ? 'Tắt ' : 'Bật ') + c.name)}
         <a class="btn" href="#/quan-ly?sua=${encodeURIComponent(c.id)}">Sửa</a>
         ${canMove ? `<span class="chrow__move"><button class="icon-btn" data-up="${i}" aria-label="Đưa ${esc(c.name)} lên" ${i === 0 ? 'disabled' : ''}>↑</button><button class="icon-btn" data-down="${i}" aria-label="Đưa ${esc(c.name)} xuống" ${i === all.length - 1 ? 'disabled' : ''}>↓</button></span>` : ''}

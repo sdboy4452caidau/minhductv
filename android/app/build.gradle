@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'tv.minhduc.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'tv.minhduc.app'
+        minSdk 22          // Fire TV (Fire OS 5 trở lên), Android TV, điện thoại Android
+        targetSdk 34
+        versionCode((project.findProperty('vc') ?: '1').toString().toInteger())
+        versionName "1.0.${(project.findProperty('vc') ?: '1')}"
+    }
+
+    // Khóa ký: GitHub Actions tự tạo một lần và cất trong bộ nhớ đệm riêng của repo
+    // (không nằm trong mã nguồn). Có khóa cố định thì bản sau cài đè được bản trước.
+    def ksProps = new Properties()
+    def ksFile = rootProject.file('keystore.properties')
+    if (ksFile.exists()) ksFile.withInputStream { ksProps.load(it) }
+
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile rootProject.file(ksProps['storeFile'])
+                storePassword ksProps['storePassword']
+                keyAlias ksProps['keyAlias']
+                keyPassword ksProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

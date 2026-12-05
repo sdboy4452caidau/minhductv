@@ -17,6 +17,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Chạm vào khóa ký app TV mỗi ngày để GitHub không xóa (bộ nhớ đệm bị xóa sau 7 ngày không dùng)
+      - name: Giữ khóa ký app TV
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/minhduc.jks
+            android/keystore.properties
+          key: minhduc-signing-key-v1
       - uses: actions/setup-node@v4
         with:
           node-version: 20

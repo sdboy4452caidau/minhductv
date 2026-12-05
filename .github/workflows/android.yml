@@ -1,0 +1,63 @@
+name: Đóng gói app Fire TV
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      # Khóa ký riêng của repo: lấy từ bộ nhớ đệm; lần đầu chưa có thì tạo mới
+      - name: Lấy khóa ký
+        id: key
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/minhduc.jks
+            android/keystore.properties
+          key: minhduc-signing-key-v1
+      - name: Tạo khóa ký (chỉ lần đầu)
+        if: steps.key.outputs.cache-hit != 'true'
+        working-directory: android
+        run: |
+          PASS=$(openssl rand -hex 24)
+          keytool -genkeypair -keystore minhduc.jks -alias minhduc -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" -dname "CN=Minh Duc, O=MinhDucTV, C=VN"
+          printf 'storeFile=minhduc.jks\nstorePassword=%s\nkeyAlias=minhduc\nkeyPassword=%s\n' "$PASS" "$PASS" > keystore.properties
+      - name: Cất khóa ký
+        if: steps.key.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/minhduc.jks
+            android/keystore.properties
+          key: minhduc-signing-key-v1
+      - name: Đóng gói APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease -Pvc=${{ github.run_number }}
+      - name: Đưa file cài lên mục Releases (tag "tv")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk MinhDuc-FireTV.apk
+          gh release delete tv --yes --cleanup-tag || true
+          gh release create tv MinhDuc-FireTV.apk \
+            --title "Minh Đức cho Fire TV / Android TV (bản ${{ github.run_number }})" \
+            --notes "Cài trên Fire TV bằng app Downloader. Hướng dẫn: https://sdboy4452caidau.github.io/minhductv/tv/" \
+            --latest

@@ -47,6 +47,7 @@ button { cursor: pointer; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: calc(14px * var(--fs)); }
 .search__btn { width: 34px; height: 34px; border: 0; border-radius: 999px; background: var(--blue); display: grid; place-items: center; }
 .util { margin-left: auto; display: flex; gap: 4px; }
+.brand, .util a { white-space: nowrap; }
 .util a { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 8px; font-size: calc(14px * var(--fs)); }
 .util a.active { color: var(--blue); }
 
@@ -147,7 +148,7 @@ button { cursor: pointer; }
 /* ---------- Trang xem ---------- */
 .crumbs { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
 .player { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; border: 1px solid var(--line-soft); }
-.player > div, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.player > #ytp, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .resume-note { position: absolute; left: 14px; bottom: 60px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: rgba(10,11,16,.92); border: 1px solid var(--line); font-size: 14px; z-index: 2; }
 .resume-note[hidden] { display: none; }
 .resume-note button { background: none; border: 0; color: var(--blue); font-weight: 700; padding: 8px; }
@@ -266,6 +267,42 @@ select, .input, textarea { min-height: 44px; padding: 8px 12px; border-radius: 1
 .preview .ch { background: var(--surface); }
 .tag-off { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--line); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- Giao diện TV (remote) ---------- */
+.tv-only { display: none !important; }
+body.tv .tv-only { display: inline-flex !important; }
+body.tv .tabbar { display: none !important; }
+body.tv .footer { padding-bottom: 0; }
+body.tv :focus { outline: none; }
+body.tv a:focus-visible, body.tv button:focus-visible, body.tv input:focus-visible, body.tv select:focus-visible, body.tv textarea:focus-visible,
+body.tv a:focus, body.tv button:focus, body.tv select:focus, body.tv textarea:focus, body.tv .input:focus {
+  outline: 4px solid var(--orange); outline-offset: 3px; border-radius: 12px; }
+body.tv .card { transition: transform .15s; border-radius: 12px; }
+body.tv .card:focus { transform: scale(1.06); outline-offset: 4px; z-index: 2; position: relative; }
+body.tv .card:focus .card__title { color: var(--orange); }
+body.tv .switch input:focus + span { outline: 4px solid var(--orange); outline-offset: 3px; }
+body.tv .menu a:focus { background: var(--raised); }
+body.tv .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 22px 18px; }
+body.tv .wrap { max-width: none; padding: 0 48px; }
+body.tv .search { max-width: 380px; }
+body.tv .topbar__row { flex-wrap: nowrap; gap: 14px; }
+body.tv .search { flex: 1 1 200px; min-width: 0; }
+body.tv .util a { padding: 10px 8px; }
+body.tv .card:hover .card__poster img:not(.card__blur) { transform: none; }
+/* Trình phát toàn màn hình trên TV */
+.player.tv-fs { position: fixed; inset: 0; z-index: 100; border-radius: 0; border: 0; aspect-ratio: auto; background: #000; }
+.player.tv-fs iframe { pointer-events: none; }
+body.tv-playing { overflow: hidden; }
+body.tv-playing .topbar { visibility: hidden; }
+.tvbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 60px 56px 36px; background: linear-gradient(transparent, rgba(0,0,0,.88)); display: none; flex-direction: column; gap: 12px; opacity: 0; transition: opacity .3s; }
+.player.tv-fs .tvbar { display: flex; }
+.tvbar.show { opacity: 1; }
+.tvbar__title { font-size: 28px; font-weight: 800; }
+.tvbar__line { display: flex; align-items: center; gap: 16px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.tvbar__track { flex: 1; height: 6px; border-radius: 6px; background: rgba(255,255,255,.25); overflow: hidden; }
+.tvbar__track span { display: block; height: 100%; width: 0; background: var(--orange); }
+.tvbar__hint { font-size: 15px; color: var(--soft); }
+.player.tv-fs .resume-note { bottom: 150px; left: 56px; }
 
 /* ---------- Chân trang, thanh dưới, toast ---------- */
 .footer { border-top: 1px solid var(--line-soft); background: var(--night); }

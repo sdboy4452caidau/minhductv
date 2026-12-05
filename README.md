@@ -87,6 +87,14 @@ Sau đó trong **Cài đặt** của trang sẽ có nút **Đăng nhập Google*
 
 Nút **Báo phim lỗi** mở trang tạo báo cáo (issue) trên GitHub, điền sẵn tên phim và mã video. Người báo cần có tài khoản GitHub. Ngoài ra, mỗi lần chạy, công cụ tự cập nhật cũng tự bỏ phim đã bị gỡ hoặc tắt nhúng.
 
+## App cho Fire TV / Android TV
+
+- Mã nguồn app nằm trong thư mục `android/` (WebView mở trang Minh Đức, nút Back và nút media trên remote chuyển cho trang).
+- Mỗi lần sửa thư mục `android/`, GitHub tự đóng gói file cài và đưa lên mục **Releases** (tag `tv`). Có thể chạy tay ở **Actions → Đóng gói app Fire TV → Run workflow**.
+- Hướng dẫn cài bằng app Downloader: https://sdboy4452caidau.github.io/minhductv/tv/
+- Trên TV, trang tự bật **Giao diện TV**: dùng nút mũi tên để chọn, ô đang chọn có viền cam, OK để xem toàn màn hình. Trên trình duyệt thường, bật/tắt trong **Cài đặt → Giao diện TV**.
+- Khóa ký app do GitHub Actions tự tạo lần đầu và cất trong bộ nhớ đệm riêng của repo (không nằm trong mã nguồn). Lượt cập nhật phim hằng ngày chạm vào khóa để không bị xóa, nhờ vậy bản mới cài đè được bản cũ.
+
 ## Chạy thử trên máy
 
 ```bash

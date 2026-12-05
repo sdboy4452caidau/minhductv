@@ -482,6 +482,7 @@
       </div></section>
       <section class="group"><h2>Giao diện</h2><div class="rows">
         ${sw('large', 'Chế độ chữ to', 'Chữ và nút lớn hơn, dễ đọc cho người lớn tuổi')}
+        <label class="row"><span class="row__label">Giao diện TV<span class="row__hint">Điều khiển bằng remote (Fire TV, Android TV): nút mũi tên, OK, Back. Tự bật khi mở bằng app Minh Đức trên TV.</span></span><span class="switch"><input type="checkbox" role="switch" id="tvSwitch" ${tv.on ? 'checked' : ''}><span></span></span></label>
       </div></section>
       <section class="group"><h2>Đồng bộ giữa các máy</h2><div class="rows">
         ${sync.enabled()
@@ -501,6 +502,7 @@
       settings[el.dataset.set] = el.type === 'checkbox' ? el.checked : el.value;
       saveSettings(); toast('Đã lưu cài đặt');
     });
+    $('#tvSwitch').onchange = (e) => { settings.tv = e.target.checked; saveSettings(); tv.apply(); toast(e.target.checked ? 'Đã bật giao diện TV' : 'Đã tắt giao diện TV'); };
     const si = $('#signIn'), so = $('#signOut'), sn = $('#syncNow');
     if (si) si.onclick = () => sync.signIn().catch(() => toast('Đăng nhập không thành công'));
     if (so) so.onclick = async () => { await sync.signOut(); toast('Đã đăng xuất'); viewSettings(); };
@@ -676,6 +678,7 @@
         </div>
         ${m.channel ? `<div class="ch-box">${avatar(c)}<a href="#/kenh/${c.id}" style="flex:1 1 200px;display:flex;flex-direction:column"><strong>${esc(c.name)}</strong><span style="font-size:13px;color:var(--muted)">${esc(c.about)}</span></a>${followBtn(c.id)}<a class="btn" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${icon('external', 18)}Mở trên YouTube</a></div>` : `<div class="ch-box"><a class="btn" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${icon('external', 18)}Mở trên YouTube</a></div>`}
         <div class="actions">
+          <button class="btn btn--primary tv-only" id="tvPlay">${playIcon(16)}Xem toàn màn hình</button>
           <button class="btn" id="laterBtn" aria-pressed="${inList('later', id)}">${icon('later', 18)}<span>${inList('later', id) ? 'Đã lưu xem sau' : 'Xem sau'}</span></button>
           <button class="btn" id="shareBtn">${icon('share', 18)}Chia sẻ</button>
           <a class="btn btn--ghost" href="${esc(reportUrl(m))}" target="_blank" rel="noopener" id="reportBtn">${icon('flag', 18)}Báo phim lỗi</a>
@@ -703,11 +706,13 @@
         events: {
           onReady: (e) => {
             player.__id = id;
+            if (tv.on) tv.enterPlayer(m, true);
             const d = e.target.getDuration();
             if (d) { saveDurOnly(id, d); const md = $('#metaDur'); if (md && !m.dur) md.textContent = '· ' + fmtDur(d) + md.textContent; }
           },
           onStateChange: (e) => {
             const t = e.target.getCurrentTime(), d = e.target.getDuration();
+            tv.state(e.data);
             if (e.data === YT.PlayerState.PLAYING) {
               setTimeout(() => { const n = $('#resumeNote'); if (n) n.hidden = true; }, 4000);
               if (!tick) tick = setInterval(() => { try { const tt = player.getCurrentTime(), dd = player.getDuration(); if (tt > 5) saveProgress(id, tt, dd, false); } catch (err) { /* bỏ qua */ } }, 5000);
@@ -727,12 +732,14 @@
         }
       });
     });
+    $('#tvPlay').onclick = () => tv.enterPlayer(m, true);
     $('#fromStart').onclick = () => { try { player.seekTo(0, true); player.playVideo(); } catch (e) { /* chưa sẵn sàng */ } $('#resumeNote').hidden = true; };
   }
   function saveDurOnly(id, d) { const ds = getDurations(); if (!ds[id]) { ds[id] = Math.floor(d); store.set('durations', ds); } }
 
   /* ================= Điều hướng ================= */
   function route() {
+    tv.exitPlayer(true);
     stopPlayer();
     const raw = location.hash.replace(/^#/, '') || '/';
     const [path, qs] = raw.split('?');
@@ -775,7 +782,139 @@
     });
     decorateIcons(app);
     window.scrollTo(0, 0);
+    tv.afterRoute(a);
   }
+
+  /* ================= Giao diện TV: điều khiển bằng remote =================
+   * Tự bật trong app Minh Đức cho Fire TV / Android TV (chuỗi nhận dạng "MinhDucTV"),
+   * trình duyệt Silk trên Fire TV (AFT), hoặc khi bật trong Cài đặt. */
+  const tv = {
+    on: false, fs: false, hideTimer: null, movie: null,
+    detect: () => /MinhDucTV|AFT[A-Z]|Android TV|GoogleTV|BRAVIA|SmartTV|Tizen|Web0S/i.test(navigator.userAgent),
+    apply() {
+      tv.on = settings.tv === undefined ? tv.detect() : !!settings.tv;
+      document.body.classList.toggle('tv', tv.on);
+      if (tv.on) document.body.classList.add('large');
+      else document.body.classList.toggle('large', !!settings.large);
+    },
+    focusables(root = document) {
+      return $$('a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])', root)
+        .filter((el) => { if (el.closest('[hidden], .tabbar, .skip')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; });
+    },
+    afterRoute(a) {
+      if (!tv.on) return;
+      setTimeout(() => {
+        const first = (a === 'xem' && $('#tvPlay')) || $('#app .card') || tv.focusables(app)[0];
+        if (first) { first.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+      }, 60);
+    },
+    move(dir) {
+      const cur = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+      const list = tv.focusables();
+      if (!cur) { const f = $('#app .card') || list[0]; if (f) f.focus(); return; }
+      const c = cur.getBoundingClientRect(); const cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+      let best = null, bestScore = Infinity;
+      for (const el of list) {
+        if (el === cur || cur.contains(el) || el.contains(cur)) continue;
+        const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        let main, side;
+        if (dir === 'down') { if (r.top < c.bottom - 4) continue; main = r.top - c.bottom; side = Math.abs(x - cx); }
+        else if (dir === 'up') { if (r.bottom > c.top + 4) continue; main = c.top - r.bottom; side = Math.abs(x - cx); }
+        else if (dir === 'right') { if (r.left < c.right - 4) continue; main = r.left - c.right; side = Math.abs(y - cy); }
+        else { if (r.right > c.left + 4) continue; main = c.left - r.right; side = Math.abs(y - cy); }
+        const score = Math.max(0, main) + side * (dir === 'up' || dir === 'down' ? 0.6 : 2.5);
+        if (score < bestScore) { bestScore = score; best = el; }
+      }
+      if (best) {
+        best.focus({ preventScroll: true });
+        best.scrollIntoView({ block: 'center', inline: 'nearest' });
+      } else if (dir === 'up') window.scrollTo(0, 0);
+    },
+    /* ---- Trình phát toàn màn hình ---- */
+    enterPlayer(m, play) {
+      const p = $('.player'); if (!p) return;
+      tv.movie = m || tv.movie; tv.fs = true;
+      p.classList.add('tv-fs'); document.body.classList.add('tv-playing');
+      if (!$('#tvBar')) p.insertAdjacentHTML('beforeend', `<div class="tvbar" id="tvBar"><div class="tvbar__title">${esc((tv.movie || {}).title || '')}</div><div class="tvbar__line"><span id="tvState">${playIcon(22, 'var(--text)')}</span><span id="tvTime">0:00</span><span class="tvbar__track"><span id="tvProg"></span></span><span id="tvDur">0:00</span></div><div class="tvbar__hint">OK: phát / dừng · ◀ ▶: tua 10 giây · ▲ ▼: tua 1 phút · Back: thoát</div></div>`);
+      if (document.activeElement) document.activeElement.blur();
+      if (play && player && player.playVideo) { try { player.playVideo(); } catch (e) { /* chưa sẵn sàng */ } }
+      tv.showBar();
+      clearInterval(tv.timeTimer); tv.timeTimer = setInterval(tv.paintTime, 1000);
+    },
+    exitPlayer(silent) {
+      if (!tv.fs) return false;
+      tv.fs = false; clearInterval(tv.timeTimer);
+      const p = $('.player'); if (p) p.classList.remove('tv-fs');
+      document.body.classList.remove('tv-playing');
+      if (!silent) { try { player && player.pauseVideo(); } catch (e) { /* bỏ qua */ } const b = $('#tvPlay'); if (b) b.focus(); }
+      return true;
+    },
+    showBar() {
+      const bar = $('#tvBar'); if (!bar) return;
+      bar.classList.add('show'); tv.paintTime();
+      clearTimeout(tv.hideTimer); tv.hideTimer = setTimeout(() => bar.classList.remove('show'), 4000);
+    },
+    paintTime() {
+      if (!player || !player.getCurrentTime) return;
+      try {
+        const t = player.getCurrentTime(), d = player.getDuration() || 0;
+        const tt = $('#tvTime'), dd = $('#tvDur'), pr = $('#tvProg');
+        if (tt) tt.textContent = fmtClock(t); if (dd) dd.textContent = fmtClock(d); if (pr) pr.style.width = (d ? (t / d) * 100 : 0) + '%';
+      } catch (e) { /* bỏ qua */ }
+    },
+    state(s) {
+      const el = $('#tvState'); if (!el || !window.YT) return;
+      el.innerHTML = s === YT.PlayerState.PLAYING ? '<svg class="ico" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="var(--text)"/></svg>' : playIcon(22, 'var(--text)');
+      if (s !== YT.PlayerState.PLAYING) tv.showBar();
+    },
+    seek(sec) {
+      try { const d = player.getDuration(); const t = Math.max(0, Math.min(d - 2, player.getCurrentTime() + sec)); player.seekTo(t, true); } catch (e) { /* bỏ qua */ }
+      tv.showBar(); setTimeout(tv.paintTime, 300);
+    },
+    toggle() {
+      try { if (player.getPlayerState() === YT.PlayerState.PLAYING) player.pauseVideo(); else player.playVideo(); } catch (e) { /* bỏ qua */ }
+      tv.showBar();
+    },
+    // Gọi từ app Android khi app vào nền: lưu vị trí đang xem
+    saveNow() {
+      try { if (player && player.__id) { const t = player.getCurrentTime(), d = player.getDuration(); if (t > 5) saveProgress(player.__id, t, d, false); } } catch (e) { /* bỏ qua */ }
+    },
+    // Gọi từ app Android khi bấm nút Back: trả về true nếu trang tự xử lý
+    back() {
+      if (tv.exitPlayer()) return true;
+      if (location.hash && location.hash !== '#/' && location.hash !== '#') { history.back(); return true; }
+      return false;
+    },
+    key(k) {
+      if (tv.fs) {
+        if (k === 'Enter' || k === ' ' || k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause') tv.toggle();
+        else if (k === 'ArrowLeft') tv.seek(-10);
+        else if (k === 'ArrowRight') tv.seek(10);
+        else if (k === 'ArrowUp' || k === 'MediaFastForward') tv.seek(k === 'ArrowUp' ? 60 : 30);
+        else if (k === 'ArrowDown' || k === 'MediaRewind') tv.seek(k === 'ArrowDown' ? -60 : -30);
+        else if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace') tv.exitPlayer();
+        else return false;
+        return true;
+      }
+      const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+      const ae = document.activeElement;
+      const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !/checkbox|radio|range|color|file/.test(ae.type)));
+      if (map[k]) {
+        if (typing && (k === 'ArrowLeft' || k === 'ArrowRight')) return false;
+        if (ae && ae.tagName === 'SELECT' && (k === 'ArrowUp' || k === 'ArrowDown')) return false;
+        tv.move(map[k]); return true;
+      }
+      if (k === 'Enter' && ae && ae.tagName === 'INPUT' && /checkbox|radio/.test(ae.type)) { ae.click(); return true; }
+      if ((k === 'MediaPlayPause' || k === 'MediaPlay') && $('#tvPlay')) { tv.enterPlayer(null, true); return true; }
+      if ((k === 'Escape' || k === 'GoBack' || k === 'BrowserBack') && !typing) return tv.back();
+      return false;
+    }
+  };
+  window.MDTV = tv;
+  document.addEventListener('keydown', (e) => {
+    if (!tv.on && !tv.fs) return;
+    if (tv.key(e.key)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
 
   /* ================= Dùng chung với trang quản trị (js/admin.js) ================= */
   window.MDApp = { mergeAuto, $, $$, esc, norm, icon, toast, store, MD, BASE_CHANNELS, refreshChannels, allMovies, rawHistory, lang, avatar, download, readJson, route, CFG,
@@ -783,6 +922,7 @@
 
   /* ================= Khởi động ================= */
   document.body.classList.toggle('large', !!settings.large);
+  tv.apply();
   $('#year').textContent = new Date().getFullYear();
   decorateIcons();
   $('#searchForm').addEventListener('submit', (e) => {

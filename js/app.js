@@ -496,6 +496,10 @@
             : `<div class="row"><span class="row__label">Đăng nhập để đồng bộ<span class="row__hint">Dùng tài khoản Google. Xem dở trên điện thoại, mở máy tính xem tiếp đúng chỗ.</span></span><button class="btn btn--primary" id="signIn">Đăng nhập Google</button></div>`)
           : '<div class="row"><span class="row__label">Chưa bật<span class="row__hint">Chủ trang cần điền cấu hình Firebase vào js/config.js (xem README).</span></span></div>'}
       </div></section>
+      <section class="group"><h2>Khác</h2><div class="rows">
+        <div class="row"><span class="row__label">Bảng xếp hạng<span class="row__hint">Top 10 phim xem nhiều nhất</span></span><a class="btn" href="#/top">Xem Top 10</a></div>
+        <div class="row"><span class="row__label">Quản lý phim<span class="row__hint">Thêm phim mới vào kho chung</span></span><a class="btn" href="#/quan-ly">Mở Quản lý</a></div>
+      </div></section>
       <section class="group"><h2>Dữ liệu trên máy này</h2><div class="rows">
         <div class="row"><span class="row__label">Sao lưu<span class="row__hint">Lịch sử, kênh theo dõi, cài đặt và phim tự thêm</span></span>
           <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="backup">Tải bản sao lưu</button><label class="btn">Khôi phục<input type="file" accept="application/json" id="restore" class="sr"></label></span></div>

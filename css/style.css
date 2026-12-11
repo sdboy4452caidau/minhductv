@@ -318,6 +318,10 @@ body.tv-playing .topbar { visibility: hidden; }
   .topbar { position: static; }
   .topbar__row { gap: 10px; flex-wrap: wrap; }
   .brand { font-size: calc(19px * var(--fs)); }
+  /* Chế độ điện thoại: dùng thanh điều hướng dưới (.tabbar), ẩn thanh menu ngang phía trên
+     (trùng chức năng, không phù hợp màn hình hẹp). Trang chủ/Kênh/Danh mục/Lịch sử/Cài đặt
+     đã có sẵn ở .tabbar; Top 10 và Quản lý được chuyển vào trang Cài đặt. */
+  .menu { display: none; }
   .util { display: none; }
   .search { order: 3; flex: 1 1 100%; max-width: none; }
   .menu a { padding: 11px 12px; font-size: calc(12px * var(--fs)); }

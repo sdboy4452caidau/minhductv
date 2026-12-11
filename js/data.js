@@ -18,6 +18,7 @@ window.MD = {
     { id: 'hinh-su', name: 'Hình sự', color: '#33333F' },
     { id: 'ban-tia', name: 'Bắn tỉa', color: '#4A2A1F' },
     { id: 'sinh-ton', name: 'Sinh tồn', color: '#2F3F2A' },
+    { id: 'hoat-hinh', name: 'Hoạt hình', color: '#2A6A8F' },
     { id: 'review', name: 'Review bom tấn', color: '#5A2340' }
   ],
 

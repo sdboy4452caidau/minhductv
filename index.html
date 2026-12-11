@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Minh Đức · Phim lẻ hay</title>
   <meta name="description" content="Minh Đức — xem phim lẻ thuyết minh, vietsub từ các kênh YouTube chính thức. Nhớ chỗ đang xem, dùng được trên điện thoại và máy tính.">
-  <meta name="theme-color" content="#0A0B10">
+  <meta name="theme-color" content="#FFFFFF">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/app-icon.svg">
   <link rel="manifest" href="manifest.webmanifest">
@@ -15,6 +15,16 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <div class="splash" id="splash" aria-hidden="true">
+    <div class="splash__glow"></div>
+    <div class="splash__mid">
+      <div class="splash__logo"><svg width="64" height="64" viewBox="0 0 120 120"><path d="M12 96V26l26 38 26-38v70h8a35 35 0 0 0 0-70h-8" fill="none" stroke="var(--blue)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M54 61h26" stroke="var(--orange)" stroke-width="11" stroke-linecap="round"/></svg></div>
+      <div class="splash__name">Minh Đức</div>
+      <div class="splash__greet" data-greet>Phim lẻ hay mỗi ngày</div>
+    </div>
+    <div class="splash__bar"><span></span></div>
+  </div>
+  <script src="js/season.js"></script>
   <a class="skip" href="#app">Bỏ qua đến nội dung</a>
 
   <header class="topbar">

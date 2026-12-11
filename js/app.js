@@ -92,9 +92,10 @@
     }
   };
   const CFG = window.MD_CONFIG || {};
-  const DEFAULT_SETTINGS = { resume: true, autoplay: true, lang: 'all', hideShort: false, large: false };
+  const DEFAULT_SETTINGS = { resume: true, autoplay: true, lang: 'all', hideShort: false, large: false, light: true, season: 'auto' };
   let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
-  const saveSettings = () => { settings._at = Date.now(); store.set('settings', settings); document.body.classList.toggle('large', !!settings.large); };
+  const applyLook = () => { if (window.MDSeason) { MDSeason.look(settings); MDSeason.apply(settings.season); } };
+  const saveSettings = () => { settings._at = Date.now(); store.set('settings', settings); document.body.classList.toggle('large', !!settings.large); applyLook(); };
 
   // Lịch sử: { id: {t, d, at, done} }; mục đã xóa giữ dấu {del:1, at} để đồng bộ giữa các máy
   const rawHistory = () => store.get('history', {});
@@ -170,6 +171,7 @@
         ['history', 'follow', 'later', 'settings'].forEach((k) => m[k] && store.set(k, m[k], true));
         settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
         document.body.classList.toggle('large', !!settings.large);
+        applyLook();
         await sync.doc().set(Object.assign(m, { updatedAt: Date.now() }));
         sync.last = Date.now();
         if (!quiet) toast('Đã đồng bộ lịch sử');
@@ -481,6 +483,9 @@
         ${sw('hideShort', 'Ẩn video dưới 20 phút', 'Bỏ trailer và review ngắn (áp dụng cho phim đã biết thời lượng)')}
       </div></section>
       <section class="group"><h2>Giao diện</h2><div class="rows">
+        ${sw('light', 'Giao diện sáng', 'Nền sáng tươi, dễ nhìn ban ngày. Tắt để dùng nền tối')}
+        <label class="row"><span class="row__label">Hiệu ứng theo mùa<span class="row__hint">Xuân hoa đào, hè hoa phượng, thu lá vàng, đông tuyết rơi. Tự động đổi theo tháng</span></span>
+          <select data-set="season">${[['auto', 'Tự động theo mùa'], ['xuan', 'Mùa xuân'], ['ha', 'Mùa hè'], ['thu', 'Mùa thu'], ['dong', 'Mùa đông'], ['off', 'Tắt hiệu ứng']].map(([v, n]) => `<option value="${v}" ${(settings.season || 'auto') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         ${sw('large', 'Chế độ chữ to', 'Chữ và nút lớn hơn, dễ đọc cho người lớn tuổi')}
         <label class="row"><span class="row__label">Giao diện TV<span class="row__hint">Điều khiển bằng remote (Fire TV, Android TV): nút mũi tên, OK, Back. Tự bật khi mở bằng app Minh Đức trên TV.</span></span><span class="switch"><input type="checkbox" role="switch" id="tvSwitch" ${tv.on ? 'checked' : ''}><span></span></span></label>
       </div></section>
@@ -749,6 +754,7 @@
 
     const [a, b] = parts;
     if (a !== 'tim') $('#q').value = '';
+    document.body.classList.toggle('watching', a === 'xem');
     if (!a) viewHome(q);
     else if (a === 'xem') viewWatch(b);
     else if (a === 'kenh') b ? viewChannel(b) : viewChannels();
@@ -922,6 +928,7 @@
 
   /* ================= Khởi động ================= */
   document.body.classList.toggle('large', !!settings.large);
+  applyLook();
   tv.apply();
   $('#year').textContent = new Date().getFullYear();
   decorateIcons();

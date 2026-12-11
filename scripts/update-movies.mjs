@@ -12,7 +12,7 @@ import path from 'node:path';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const KEY = process.env.YT_API_KEY;
 const API = 'https://www.googleapis.com/youtube/v3/';
-const MAX_AUTO = 800;
+const MAX_AUTO = 1100;
 const CLEAN_ONLY = process.argv.includes('--clean'); // chỉ làm sạch tên phim, không gọi YouTube
 if (!KEY && !CLEAN_ONLY) { console.error('Thiếu YT_API_KEY'); process.exit(1); }
 
@@ -55,13 +55,14 @@ function guessLang(title, fallback) {
 }
 const CAT_WORDS = {
   'dac-nhiem': /dac nhiem|dac cong|biet kich|swat|dot kich|linh danh thue|giai cuu|con tin/,
-  'chien-tranh': /chien tranh|chien truong|chien dich|\bwar\b|the chien|quan doi|tran chien/,
+  'chien-tranh': /chien tranh|chien truong|chien dich|\bwar\b|the chien|quan doi|tran chien|\bwwii\b|\bww2\b|world war|battle of|platoon|soldiers?\b/,
   'vien-tuong': /vien tuong|sci-?fi|tuong lai|nguoi may|robot|ngoai hanh tinh|vu tru|du hanh/,
   'quai-vat': /quai vat|quai thu|tham hoa|ca map|khung long|ran khong lo|ca sau|dong dat|song than/,
   'vo-thuat': /vo thuat|kung ?fu|cao thu|vo lam|quyen|chuong mon/,
   'hinh-su': /hinh su|canh sat|toi pham|tham tu|pha an|ma tuy|xa hoi den/,
   'ban-tia': /ban tia|sniper|xa thu/,
   'sinh-ton': /sinh ton|survival|thoat hiem|mac ket/,
+  'hoat-hinh': /hoat hinh|animation|animated|cartoon|doraemon/,
   'hanh-dong': /hanh dong|action|dien rong|bao thu|sat thu/
 };
 function guessCats(title, fallback) {

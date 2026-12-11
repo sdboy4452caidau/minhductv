@@ -87,6 +87,8 @@ function cleanTitle(raw) {
 }
 // Tập phim bộ, trailer, clip ngắn — không phải phim lẻ
 const isEpisode = (t) => /(^|[^a-z])(ep|tap)\s?\d+|noi bat|trailer|teaser|\bclip\b|hau truong|full \d+-\d+/.test(norm(t));
+// Kênh review hoặc kênh đánh dấu shortOk (hoạt hình ngắn tập) thì không lọc theo mẫu "tập phim"
+const skipEpisodeFilter = (src) => !src || src.group === 'review' || src.shortOk;
 
 async function resolveChannel(src) {
   if (src.channelId) return { id: src.channelId };
@@ -148,7 +150,7 @@ const playable = (v) => v && v.status?.privacyStatus === 'public' && v.status?.e
 async function main() {
   const existing = loadMovies();
   if (CLEAN_ONLY) {
-    const out = existing.filter((m) => !(m.auto && (allChannels.find((c) => c.id === m.channel) || {}).group !== 'review' && isEpisode(m.ytTitle || m.title)))
+    const out = existing.filter((m) => !(m.auto && !skipEpisodeFilter(allChannels.find((c) => c.id === m.channel)) && isEpisode(m.ytTitle || m.title)))
       .map((m) => (m.auto && !m.titleLocked ? { ...m, title: cleanTitle(m.ytTitle || m.title) } : m));
     const header = fs.readFileSync(path.join(ROOT, 'js/movies.js'), 'utf8').split('window.MD_MOVIES')[0];
     fs.writeFileSync(path.join(ROOT, 'js/movies.js'), `${header}window.MD_MOVIES = [\n${out.map((m) => '  ' + JSON.stringify(m)).join(',\n')}\n];\n`);
@@ -184,7 +186,7 @@ async function main() {
         const v = info.get(id); if (!playable(v)) continue;
         const dur = iso(v.contentDetails.duration); if (dur < minS || dur > maxS) continue;
         const t = v.snippet.title; const old = oldAuto.get(id) || {};
-        if (src.group !== 'review' && isEpisode(t)) continue;
+        if (!skipEpisodeFilter(src) && isEpisode(t)) continue;
         fresh.set(id, {
           id, title: old.titleLocked ? old.title : cleanTitle(t), ytTitle: t, channel: src.channel,
           cats: old.cats && old.catsLocked ? old.cats : guessCats(t, src.cats || []),
@@ -207,7 +209,7 @@ async function main() {
     for (const id of leftover) {
       const v = info.get(id);
       const o = oldAuto.get(id); const ch = allChannels.find((c) => c.id === o.channel) || {};
-      if (playable(v) && !(ch.group !== 'review' && isEpisode(o.ytTitle || o.title))) fresh.set(id, { ...o, title: o.titleLocked ? o.title : cleanTitle(o.ytTitle || o.title), views: Number(v.statistics?.viewCount || 0) });
+      if (playable(v) && !(!skipEpisodeFilter(ch) && isEpisode(o.ytTitle || o.title))) fresh.set(id, { ...o, title: o.titleLocked ? o.title : cleanTitle(o.ytTitle || o.title), views: Number(v.statistics?.viewCount || 0) });
       else dropped++;
     }
     if (dropped) console.log(`Bỏ ${dropped} phim đã bị gỡ hoặc tắt nhúng`);

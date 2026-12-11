@@ -4,8 +4,8 @@
   "start_url": "./#/",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0A0B10",
-  "theme_color": "#0A0B10",
+  "background_color": "#F4F7FC",
+  "theme_color": "#FFFFFF",
   "lang": "vi",
   "icons": [
     { "src": "assets/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }

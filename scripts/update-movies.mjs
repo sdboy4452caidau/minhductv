@@ -132,7 +132,17 @@ async function details(ids) {
   }
   return out;
 }
-const playable = (v) => v && v.status?.privacyStatus === 'public' && v.status?.embeddable !== false && v.snippet?.liveBroadcastContent === 'none' && v.status?.uploadStatus === 'processed';
+// Xem được ở Việt Nam: không bị chặn theo quốc gia (nhiều kênh hãng phim Mỹ chỉ mở cho nước Mỹ)
+const okInVN = (v) => {
+  const r = v.contentDetails?.regionRestriction;
+  if (!r) return true;
+  if (r.blocked && r.blocked.includes('VN')) return false;
+  if (r.allowed && !r.allowed.includes('VN')) return false;
+  return true;
+};
+// Phim giới hạn độ tuổi phải đăng nhập YouTube mới xem, không phát được trong khung nhúng
+const notAgeGated = (v) => v.contentDetails?.contentRating?.ytRating !== 'ytAgeRestricted';
+const playable = (v) => v && v.status?.privacyStatus === 'public' && v.status?.embeddable !== false && v.snippet?.liveBroadcastContent === 'none' && v.status?.uploadStatus === 'processed' && okInVN(v) && notAgeGated(v);
 
 async function main() {
   const existing = loadMovies();

@@ -63,6 +63,7 @@ const CAT_WORDS = {
   'ban-tia': /ban tia|sniper|xa thu/,
   'sinh-ton': /sinh ton|survival|thoat hiem|mac ket/,
   'hoat-hinh': /hoat hinh|animation|animated|cartoon|doraemon/,
+  'tam-ly-xa-hoi': /tam ly xa hoi|tinh cam|gia dinh|so phan|bi kich|nuoc mat|ngoai tinh|ly hon|me chong|me ke|con rieng|hon nhan|yeu thuong|hy sinh/,
   'hanh-dong': /hanh dong|action|dien rong|bao thu|sat thu/
 };
 function guessCats(title, fallback) {

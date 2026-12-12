@@ -89,5 +89,13 @@
     (function () { var v = Math.floor(Date.now() / 300000); document.write('<script src="js/channels.js?v=' + v + '"><\/script><script src="js/movies.js?v=' + v + '"><\/script>'); })();
   </script>
   <script>document.write('<script src="js/data.js?v=' + window.__MD_V + '"><\/script><script src="js/app.js?v=' + window.__MD_V + '"><\/script><script src="js/admin.js?v=' + window.__MD_V + '"><\/script>');</script>
+  <script>
+    // Đăng ký service worker: bắt buộc để Chrome/Edge hiện icon "Cài đặt" trên thanh địa chỉ.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js?v=' + window.__MD_V).catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>

@@ -286,6 +286,7 @@
         <div class="field full"><span>Thể loại thường gặp</span><div class="checks">${MD.categories.map((k) => `<label><input type="checkbox" name="cats" value="${k.id}" ${(v.cats || []).includes(k.id) ? 'checked' : ''}>${esc(k.name)}</label>`).join('')}</div></div>
         <label class="field full"><span>Giới thiệu (hiện trên trang kênh)</span><input class="input" name="about" value="${esc(v.about || '')}" placeholder="VD: Phim lẻ hành động Mỹ, thuyết minh."></label>
         <label class="field full checkline"><input type="checkbox" name="official" ${v.official ? 'checked' : ''}><span>Kênh chính hãng</span></label>
+        <label class="field full checkline"><input type="checkbox" name="focus" ${v.focus ? 'checked' : ''}><span>Chỉ lấy phim hành động, chiến tranh, viễn tưởng, siêu anh hùng <span class="muted">(bỏ phim tình cảm, hài, phim bộ chia phần)</span></span></label>
         <label class="field full"><span>Ghi chú (chỉ hiện ở đây)</span><textarea name="note" rows="3" placeholder="Ví dụ: kênh của KK Studio, ra phim mới thứ 3, thứ 5">${esc(v.note || '')}</textarea></label>
         <div class="field full"><span>Xem trước trong app</span><div class="preview" id="preview"></div></div>
         <div class="full box__actions"><button class="btn btn--primary" type="submit">${c ? 'Lưu thay đổi' : 'Thêm kênh'}</button><a class="btn btn--ghost" href="#/quan-ly">Hủy</a>${c ? '<button class="btn btn--danger" type="button" id="delCh">Xóa kênh</button>' : ''}</div>
@@ -346,7 +347,7 @@
       const x = Object.assign({}, v, {
         id: c ? c.id : slug(name, all), name, short: initials(name), color: f.color.value,
         url: p.url || v.url || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name),
-        about: f.about.value.trim(), official: f.official.checked, note: f.note.value.trim() || undefined,
+        about: f.about.value.trim(), official: f.official.checked, focus: f.focus.checked || undefined, note: f.note.value.trim() || undefined,
         group: (f.querySelector('input[name=group]:checked') || {}).value || 'phim-le', enabled: f.enabled.checked,
         lang: f.lang.value, cats: $$('input[name=cats]:checked', f).map((k) => k.value),
         avatarCustom: state.avatarCustom || undefined, avatar: state.avatar || undefined

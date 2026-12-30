@@ -13,6 +13,7 @@ window.MD = {
     { id: 'dac-nhiem', name: 'Đặc nhiệm', color: '#23324A' },
     { id: 'chien-tranh', name: 'Chiến tranh', color: '#3D4A22' },
     { id: 'vien-tuong', name: 'Viễn tưởng', color: '#3A2A5A' },
+    { id: 'sieu-anh-hung', name: 'Siêu anh hùng', color: '#5A1E2E' },
     { id: 'quai-vat', name: 'Quái vật & Thảm họa', color: '#1F4A44' },
     { id: 'vo-thuat', name: 'Võ thuật', color: '#6A4A12' },
     { id: 'hinh-su', name: 'Hình sự', color: '#33333F' },

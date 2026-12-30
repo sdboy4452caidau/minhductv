@@ -54,18 +54,28 @@ function guessLang(title, fallback) {
   return fallback;
 }
 const CAT_WORDS = {
-  'dac-nhiem': /dac nhiem|dac cong|biet kich|swat|dot kich|linh danh thue|giai cuu|con tin/,
-  'chien-tranh': /chien tranh|chien truong|chien dich|\bwar\b|the chien|quan doi|tran chien|\bwwii\b|\bww2\b|world war|battle of|platoon|soldiers?\b/,
-  'vien-tuong': /vien tuong|sci-?fi|tuong lai|nguoi may|robot|ngoai hanh tinh|vu tru|du hanh/,
-  'quai-vat': /quai vat|quai thu|tham hoa|ca map|khung long|ran khong lo|ca sau|dong dat|song than/,
-  'vo-thuat': /vo thuat|kung ?fu|cao thu|vo lam|quyen|chuong mon/,
-  'hinh-su': /hinh su|canh sat|toi pham|tham tu|pha an|ma tuy|xa hoi den/,
+  'sieu-anh-hung': /sieu anh hung|superhero|avenger|marvel|biet doi|nguoi sat|nguoi nhen|spider-?man|iron ?man|captain america|justice league|x-?men|di nhan|mutant|nang luc dac biet/,
+  'dac-nhiem': /dac nhiem|dac cong|biet kich|swat|dot kich|linh danh thue|giai cuu|con tin|mercenar|commando|navy seal|special forces|hostage/,
+  'chien-tranh': /chien tranh|chien truong|chien dich|\bwar\b|the chien|quan doi|tran chien|khang chien|\bwwii\b|\bww2\b|world war|battle|platoon|soldiers?\b|\barmy\b/,
+  'vien-tuong': /vien tuong|sci-?fi|tuong lai|nguoi may|robot|ngoai hanh tinh|vu tru|du hanh|tan the|zombie|thay ma|\balien|outer space|galaxy|cyborg|apocalyp|invasion|time travel|xuyen thoi gian/,
+  'quai-vat': /quai vat|quai thu|tham hoa|ca map|khung long|ran khong lo|ca sau|dong dat|song than|monster|shark|dinosaur|creature/,
+  'vo-thuat': /vo thuat|kung ?fu|cao thu|vo lam|kiem hiep|kiem khach|quyen|chuong mon|martial art|ninja|samurai/,
+  'hinh-su': /hinh su|canh sat|toi pham|tham tu|pha an|ma tuy|xa hoi den|detective|gangster|mafia|heist/,
   'ban-tia': /ban tia|sniper|xa thu/,
   'sinh-ton': /sinh ton|survival|thoat hiem|mac ket/,
   'hoat-hinh': /hoat hinh|animation|animated|cartoon|doraemon/,
   'tam-ly-xa-hoi': /tam ly xa hoi|tinh cam|gia dinh|so phan|bi kich|nuoc mat|ngoai tinh|ly hon|me chong|me ke|con rieng|hon nhan|yeu thuong|hy sinh/,
-  'hanh-dong': /hanh dong|action|dien rong|bao thu|sat thu/
+  'hanh-dong': /hanh dong|action|dien rong|bao thu|sat thu|assassin|hitman|revenge|vengeance|bom tan/
 };
+// Kênh có "focus": chỉ giữ phim hành động, chiến tranh, viễn tưởng, siêu anh hùng, võ thuật…
+const FOCUS = ['hanh-dong', 'dac-nhiem', 'chien-tranh', 'vien-tuong', 'sieu-anh-hung', 'ban-tia', 'quai-vat', 'vo-thuat', 'sinh-ton'];
+const NOT_FOCUS = /tinh cam|ngon tinh|lang man|hai huoc|gia dinh|tam ly|thanh xuan|hoc duong|cung dau|tong tai|ngot sung|hon nhan|me chong|nang dau|hoat hinh|romance|romantic|comedy|love story|christmas|wedding|animation/;
+const PART = /phan (cuoi|dau|\d+)|tap cuoi|\bp\d\b|part \d/;
+function inFocus(title) {
+  const t = norm(title);
+  if (NOT_FOCUS.test(t) || PART.test(t)) return false;
+  return FOCUS.some((k) => CAT_WORDS[k].test(t));
+}
 function guessCats(title, fallback) {
   const t = norm(title);
   const cats = Object.keys(CAT_WORDS).filter((k) => CAT_WORDS[k].test(t));
@@ -188,6 +198,7 @@ async function main() {
         const dur = iso(v.contentDetails.duration); if (dur < minS || dur > maxS) continue;
         const t = v.snippet.title; const old = oldAuto.get(id) || {};
         if (!skipEpisodeFilter(src) && isEpisode(t)) continue;
+        if (src.focus && !inFocus(t)) continue;
         fresh.set(id, {
           id, title: old.titleLocked ? old.title : cleanTitle(t), ytTitle: t, channel: src.channel,
           cats: old.cats && old.catsLocked ? old.cats : guessCats(t, src.cats || []),
@@ -210,7 +221,7 @@ async function main() {
     for (const id of leftover) {
       const v = info.get(id);
       const o = oldAuto.get(id); const ch = allChannels.find((c) => c.id === o.channel) || {};
-      if (playable(v) && !(!skipEpisodeFilter(ch) && isEpisode(o.ytTitle || o.title))) fresh.set(id, { ...o, title: o.titleLocked ? o.title : cleanTitle(o.ytTitle || o.title), views: Number(v.statistics?.viewCount || 0) });
+      if (playable(v) && !(!skipEpisodeFilter(ch) && isEpisode(o.ytTitle || o.title)) && !(ch.focus && !inFocus(o.ytTitle || o.title))) fresh.set(id, { ...o, title: o.titleLocked ? o.title : cleanTitle(o.ytTitle || o.title), views: Number(v.statistics?.viewCount || 0) });
       else dropped++;
     }
     if (dropped) console.log(`Bỏ ${dropped} phim đã bị gỡ hoặc tắt nhúng`);

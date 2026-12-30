@@ -12,7 +12,7 @@ import path from 'node:path';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const KEY = process.env.YT_API_KEY;
 const API = 'https://www.googleapis.com/youtube/v3/';
-const MAX_AUTO = 1100;
+const MAX_AUTO = 2000; // mỗi kênh tối đa maxPerChannel phim; giới hạn chung để file không quá nặng
 const CLEAN_ONLY = process.argv.includes('--clean'); // chỉ làm sạch tên phim, không gọi YouTube
 if (!KEY && !CLEAN_ONLY) { console.error('Thiếu YT_API_KEY'); process.exit(1); }
 
@@ -204,7 +204,7 @@ async function main() {
           cats: old.cats && old.catsLocked ? old.cats : guessCats(t, src.cats || []),
           lang: guessLang(t, src.lang || 'thuyet-minh'), duration: dur,
           views: Number(v.statistics?.viewCount || 0), added: v.snippet.publishedAt.slice(0, 10),
-          desc: (v.snippet.description || '').split('\n').slice(0, 4).join('\n').slice(0, 400) || undefined,
+          desc: (v.snippet.description || '').split('\n').slice(0, 3).join('\n').slice(0, 240) || undefined,
           auto: true
         });
         n++;
